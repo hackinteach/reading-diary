@@ -1,0 +1,33 @@
+{
+  "skills": {
+    "frontend-design": {
+      "commit": "6e83444ffacecd38b93d1be8381967de84a427f6",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "game-ui-ux": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "8c45b9607f5ce39f72171bee18b8ce6de73849e6e69dd96e6e4aa4975aded93f",
+      "skillPath": "skills/disciplines/game-ui-ux/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "improve-react": {
+      "commit": "04648c5fbb38e45c3b8f252374ecaae65c241dac",
+      "computedHash": "7a5c6bed331b17132d021e199a0871abafc57ecc32ef005178279b1440279ab5",
+      "skillPath": "skills/improve-react/SKILL.md",
+      "source": "millionco/react-doctor",
+      "sourceType": "github"
+    },
+    "improve-threejs": {
+      "commit": "04648c5fbb38e45c3b8f252374ecaae65c241dac",
+      "computedHash": "78e1386e4f20b35a1eeed817064df9194062934e37fd06d4087872238181a537",
+      "skillPath": "skills/improve-threejs/SKILL.md",
+      "source": "millionco/react-doctor",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
