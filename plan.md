@@ -135,7 +135,7 @@ Streak, XP and level are **calculated** from sessions and entries, not stored. T
 
 Use Vite, React, TypeScript and Tailwind for the shared interface. Keep reading sessions, streak rules, rewards and History in the same codebase. A separate native implementation would duplicate these features and their tests. Capacitor can package the compiled web assets into an iOS app while leaving room for native plugins later. [Capacitor setup](https://capacitorjs.com/docs/getting-started)
 
-**Current state.** The interactive prototype in [reading-diary.html](reading-diary.html) uses sample data and an illustrated date. Changes reset on reload. Persistent storage, offline launch, deployment and native packaging are implementation work.
+**Current state.** The interactive prototype in [reading-diary.html](reading-diary.html) starts with sample books and reward ideas. It stores the journal in IndexedDB using the bundled Dexie 4.4.7 browser build. Offline launch, deployment and native packaging are implementation work.
 
 ### Delivery order
 
@@ -149,8 +149,8 @@ Use Vite, React, TypeScript and Tailwind for the shared interface. Keep reading 
 ## 12. Roadmap
 
 ### MVP
-- [ ] Persistent local data and real reading dates
-- [ ] History timeline and calendar backed by saved entries
+- [x] Persistent local data and real reading dates
+- [x] History timeline and calendar backed by saved entries
 - [ ] Vercel deployment and offline iPhone Home Screen installation
 - [ ] Add and manage books (bookshelf)
 - [ ] Log a reading session with a diary entry (claims the day)
