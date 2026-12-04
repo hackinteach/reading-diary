@@ -1,0 +1,12 @@
+{
+  "name": "reading-diary",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build-vercel.mjs",
+    "build:vercel": "npm run build && node scripts/migrate.mjs --vercel",
+    "db:migrate": "node scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}

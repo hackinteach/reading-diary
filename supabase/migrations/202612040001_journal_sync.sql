@@ -1,4 +1,4 @@
-create table public.reading_journals (
+create table if not exists public.reading_journals (
   user_id uuid primary key references auth.users (id) on delete cascade,
   revision integer not null default 1 check (revision > 0),
   journal jsonb not null
@@ -7,10 +7,11 @@ create table public.reading_journals (
 alter table public.reading_journals enable row level security;
 revoke all on public.reading_journals from public, anon, authenticated;
 grant select on public.reading_journals to authenticated;
+drop policy if exists "Read own journal" on public.reading_journals;
 create policy "Read own journal" on public.reading_journals
   for select to authenticated using ((select auth.uid()) = user_id);
 
-create function public.save_reading_journal(account_id uuid, expected_revision integer, next_journal jsonb)
+create or replace function public.save_reading_journal(account_id uuid, expected_revision integer, next_journal jsonb)
 returns integer
 language plpgsql
 security definer
