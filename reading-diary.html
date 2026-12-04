@@ -325,7 +325,11 @@ document.addEventListener('click',async e=>{
  case 'prev-month':case 'next-month':{
  const date=new Date(calendarDate+'T12:00:00Z');
  date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+(action==='prev-month'?-1:1));
- calendarDate=date.toISOString().slice(0,10);render();$('view').querySelector('[data-action="'+action+'"]').focus();break;
+ calendarDate=date.toISOString().slice(0,10);
+ render();
+ animateEntrance('.cal-days',action==='prev-month'?'-12px 0':'12px 0',220);
+ $('view').querySelector('[data-action="'+action+'"]').focus();
+ break;
  }
  case 'close':$('modal').close();break;
  case 'view-today-log':calendarDate=localDay();if(screen!=='calendar')location.hash='calendar';else render(true);break;
@@ -390,7 +394,36 @@ document.addEventListener('click',async e=>{
  }
 });
 document.addEventListener('change',e=>{if(e.target.id==='filter'){filter=e.target.value;render();$('filter').focus()}});
-function route(focus=false){const hash=location.hash.slice(1);screen=(hash==='calendar'||Object.hasOwn(tabs,hash))?hash:'today';render(focus)}
+// Animate navigation without replaying entrances during saves, filters, or sync.
+const pageMotion={
+ today:{selector:'.jacket-art .paperback, .daily-details .card',offset:'0 16px',duration:340},
+ shop:{selector:'.list > article, #view > .grid > .stack:last-child > .card',offset:'0 12px',duration:270},
+ book:{selector:'#view > .grid > .card',offset:'-12px 0',duration:290},
+ diary:{selector:'.journal, .empty',offset:'0 8px',duration:250},
+ calendar:{selector:'.cal-panel, #view > .section',offset:'0 10px',duration:270},
+ profile:{selector:'#view > .grid > .card, #account',offset:'0 10px',duration:280}
+};
+function animateEntrance(selector,offset,duration){
+ if(!matchMedia('(prefers-reduced-motion: no-preference)').matches)return;
+ const items=[...$('view').querySelectorAll(selector)].slice(0,5);
+ items.forEach((item,index)=>{
+   item.animate(
+     [{opacity:.6,translate:offset},{opacity:1,translate:'0 0'}],
+     {duration,delay:index*30,easing:'cubic-bezier(.2,.65,.3,1)',fill:'backwards'}
+   );
+ });
+}
+let enteredScreen;
+function route(focus=false){
+ const hash=location.hash.slice(1);
+ screen=(hash==='calendar'||Object.hasOwn(tabs,hash))?hash:'today';
+ render(focus);
+ if(enteredScreen!==screen){
+   const {selector,offset,duration}=pageMotion[screen];
+   animateEntrance(selector,offset,duration);
+   enteredScreen=screen;
+ }
+}
 function renderAccount(){
  if(screen!=='profile'||!accountSync)return;
  let section=$('account');
