@@ -52,6 +52,19 @@ body input,body select,body textarea{font-family:var(--sans);font-weight:400}
 .daily-earnings span{font-size:.85rem;margin-top:4px}
 .week [aria-current=date]{outline:2px solid var(--green);outline-offset:2px}
 #quickLog[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .nav button .icon,.btn:not(:disabled),.book .cover{transition:translate .18s,rotate .22s,scale .18s}
+ .btn:not(:disabled):active,.cal-days button:active{scale:.94}
+ .nav button:focus-visible .icon{translate:0 -3px;rotate:-8deg}
+ .goal-strip .meter i,.daily-details .meter i{transform-origin:left}
+ dialog[open]{animation:dialog-unfold .25s cubic-bezier(.2,.75,.3,1) both}
+ @keyframes dialog-unfold{from{opacity:0;translate:0 12px;scale:.97}to{opacity:1;translate:0 0;scale:1}}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .nav button:hover .icon{translate:0 -3px;rotate:-8deg}
+ .btn:not(:disabled):hover{translate:0 -2px}
+ .book:hover .cover,.book:focus-within .cover,article:focus-within .book .cover{translate:0 -4px;rotate:-5deg}
+}
 </style></head><body>
 <a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><span class="balance" id="balance"></span></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="dialogContent"></div></dialog>
@@ -256,6 +269,10 @@ function dialog(title,fields,submit,handler){
    $('modal').close();render();
    if(result?.celebration)celebrate(result.celebration);
    if(result?.message)notice(result.message);
+   if(result?.feedback){
+     const control=$('view').querySelector(result.feedback);
+     if(control)animateReaction(control.closest('article')??control);
+   }
    const controls=[...$('view').querySelectorAll('button[data-action]:not(:disabled)')];
    (opener?.id==='quickLog'?$('quickLog'):controls.find(b=>b.dataset.action===openerAction&&b.dataset.id===openerId)||controls[0]||$('main')).focus({preventScroll:true});
  });
@@ -302,14 +319,15 @@ function editBook(id){
    const next={id:b?.id??entityId(),title,author,total,page:status==='finished'?total:page,status:page===total?'finished':status};
    const index=journal.books.findIndex(book=>book.id===id);
    if(index===-1)journal.books.push(next);else journal.books[index]=next;
-   return {message:'Book saved'};
+   return {message:'Book saved',feedback:'[data-action=edit-book][data-id="'+next.id+'"]'};
  });
 }
 function rewardDialog(){
  dialog('New reward','<label>Reward name<input name="name" required maxlength="80"></label><label>Price in coins<input name="price" type="number" min="1" max="1000000" required></label>','Save reward',(f,journal)=>{
   const name=f.get('name').trim();if(!name)return {error:'Enter a reward name.'};
-  journal.rewards.push({id:entityId(),name,price:Number(f.get('price'))});
-  return {message:'Reward added'};
+  const id=entityId();
+  journal.rewards.push({id,name,price:Number(f.get('price'))});
+  return {message:'Reward added',feedback:'[data-action=pin][data-id="'+id+'"]'};
  });
 }
 function exportDiary(){
@@ -321,7 +339,15 @@ document.addEventListener('click',async e=>{
  const {action,id}=control.dataset,reward=state.rewards.find(r=>r.id===Number(id));
  if(action.startsWith('open-')){const next=action.slice(5);if(screen!==next)location.hash=next;return}
  switch(action){
- case 'pick-day':calendarDate=control.dataset.date;render();$('view').querySelector('[data-date="'+calendarDate+'"]').focus();break;
+ case 'pick-day':{
+   calendarDate=control.dataset.date;
+   render();
+   const selected=$('view').querySelector('[data-date="'+calendarDate+'"]');
+   selected.focus();
+   animateReaction(selected);
+   animateEntrance('#view > .section','0 9px',260);
+   break;
+ }
  case 'prev-month':case 'next-month':{
  const date=new Date(calendarDate+'T12:00:00Z');
  date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+(action==='prev-month'?-1:1));
@@ -357,7 +383,9 @@ document.addEventListener('click',async e=>{
      return {error:'This reward is unavailable.'};
    });
    render();
-   $('view').querySelector('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':''))?.focus();
+   const updated=$('view').querySelector('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':''));
+   updated?.focus();
+   if(!result?.error&&updated)animateReaction(updated.closest('article')?.querySelector('.tag')??updated);
    if(result?.error||result?.message)notice(result.error??result.message);
    break;
  }
@@ -396,22 +424,73 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{if(e.target.id==='filter'){filter=e.target.value;render();$('filter').focus()}});
 // Animate navigation without replaying entrances during saves, filters, or sync.
 const pageMotion={
- today:{selector:'.jacket-art .paperback, .daily-details .card',offset:'0 16px',duration:340},
- shop:{selector:'.list > article, #view > .grid > .stack:last-child > .card',offset:'0 12px',duration:270},
- book:{selector:'#view > .grid > .card',offset:'-12px 0',duration:290},
- diary:{selector:'.journal, .empty',offset:'0 8px',duration:250},
- calendar:{selector:'.cal-panel, #view > .section',offset:'0 10px',duration:270},
- profile:{selector:'#view > .grid > .card, #account',offset:'0 10px',duration:280}
+ today:[
+   ['.paperback','0 52px','8deg',510],
+   ['.daily-details .card','0 18px','0deg',380],
+   ['.streak-emblem, .week .done','0 13px','-12deg',410]
+ ],
+ shop:[
+   ['.list > article','-18px 16px','-4deg',410],
+   ['#view > .grid > .stack:last-child > .card','14px 14px','2deg',360],
+   ['.list .tag','0 10px','10deg',390]
+ ],
+ book:[
+   ['#view > .grid > .card','-17px 0','-2deg',360],
+   ['.book .cover','0 20px','-9deg',470]
+ ],
+ diary:[
+   ['.journal, .empty','-12px 9px','-2deg',380],
+   ['.journal p','8px 0','0deg',340]
+ ],
+ calendar:[
+   ['.cal-panel, #view > .section','0 16px','0deg',350],
+   ['.cal-days button:has(i), .cal-days [aria-pressed=true]','0 10px','-8deg',410]
+ ],
+ profile:[
+   ['#view > .grid > .card, #account','0 15px','0deg',350],
+   ['.stats strong, .actions .tag','0 15px','-7deg',430]
+ ]
 };
-function animateEntrance(selector,offset,duration){
- if(!matchMedia('(prefers-reduced-motion: no-preference)').matches)return;
- const items=[...$('view').querySelectorAll(selector)].slice(0,5);
+const motionPreference=matchMedia('(prefers-reduced-motion: no-preference)');
+function animateEntrance(selector,offset,duration,tilt='0deg'){
+ if(!motionPreference.matches)return;
+ const items=[...$('view').querySelectorAll(selector)].slice(0,6);
  items.forEach((item,index)=>{
    item.animate(
-     [{opacity:.6,translate:offset},{opacity:1,translate:'0 0'}],
-     {duration,delay:index*30,easing:'cubic-bezier(.2,.65,.3,1)',fill:'backwards'}
+     [
+       {opacity:.45,translate:offset,rotate:tilt},
+       {opacity:1,translate:'0 -3px',rotate:'0deg',offset:.76},
+       {opacity:1,translate:'0 0',rotate:'0deg'}
+     ],
+     {duration,delay:index*44,easing:'cubic-bezier(.2,.65,.3,1)',fill:'backwards'}
    );
  });
+}
+function animateReaction(item){
+ if(!motionPreference.matches)return;
+ item.animate(
+   [{scale:1},{scale:1.08,rotate:'-3deg',offset:.42},{scale:1,rotate:'0deg'}],
+   {duration:340,easing:'ease-out'}
+ );
+}
+function animatePage(){
+ for(const [selector,offset,tilt,duration] of pageMotion[screen]){
+   animateEntrance(selector,offset,duration,tilt);
+ }
+ if(!motionPreference.matches)return;
+ if(screen==='today'){
+   $('view').querySelectorAll('.meter i').forEach(fill=>{
+     fill.animate([{scale:'0 1'},{scale:'1 1'}],{duration:650,delay:150,easing:'ease-out',fill:'backwards'});
+   });
+ }
+ if(screen==='profile'){
+   $('view').querySelectorAll('.heat span').forEach((cell,index)=>{
+     cell.animate(
+       [{opacity:.2,scale:.4},{opacity:1,scale:1}],
+       {duration:240,delay:100+index%14*17,easing:'ease-out',fill:'backwards'}
+     );
+   });
+ }
 }
 let enteredScreen;
 function route(focus=false){
@@ -419,8 +498,7 @@ function route(focus=false){
  screen=(hash==='calendar'||Object.hasOwn(tabs,hash))?hash:'today';
  render(focus);
  if(enteredScreen!==screen){
-   const {selector,offset,duration}=pageMotion[screen];
-   animateEntrance(selector,offset,duration);
+   animatePage();
    enteredScreen=screen;
  }
 }
