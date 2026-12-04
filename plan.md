@@ -135,22 +135,22 @@ Streak, XP and level are **calculated** from sessions and entries, not stored. T
 
 Use Vite, React, TypeScript and Tailwind for the shared interface. Keep reading sessions, streak rules, rewards and History in the same codebase. A separate native implementation would duplicate these features and their tests. Capacitor can package the compiled web assets into an iOS app while leaving room for native plugins later. [Capacitor setup](https://capacitorjs.com/docs/getting-started)
 
-**Current state.** The interactive prototype in [reading-diary.html](reading-diary.html) uses sample data and an illustrated date. Changes reset on reload. Persistent storage, offline launch, deployment and native packaging are implementation work.
+**Current state.** The interactive prototype in [reading-diary.html](reading-diary.html) starts with sample books and reward ideas. It stores the journal in IndexedDB using the bundled Dexie 4.4.7 browser build. Offline launch, deployment and native packaging are implementation work.
 
 ### Delivery order
 
 1. **Save the diary locally first.** Use IndexedDB through Dexie for books, sessions, entries, settings and transactions. Save the entry and its earnings together. Use the reader’s local calendar date. Verify that closing and reopening preserves entries, coin balances and streaks, and that retrying a save cannot award coins twice.
 2. **Release the web app on Vercel.** Deploy the Vite build and add a web app manifest, icons and a service worker for offline launch after the first visit. On iPhone, open the Vercel URL in Safari, choose Share → Add to Home Screen, and enable Open as Web App if offered. This path requires neither Developer Mode nor an Apple Developer account. Verify a full offline log, close and reopen from the Home Screen. [Vercel Vite guide](https://vercel.com/docs/frameworks/frontend/vite) · [Apple Home Screen guide](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios)
 3. **Package the iPhone build with Capacitor.** Bundle the same compiled assets in the iOS target and run it from Xcode on a paired iPhone with Developer Mode enabled. For personal testing, sign with a free Apple Account using Personal Team. Free provisioning expires after seven days and requires rebuilding and reinstalling. Web releases deploy through Vercel. Updating the bundled iPhone interface requires a new iOS build. Verify offline launch, safe-area spacing, logging and History on the device. [Capacitor iOS guide](https://capacitorjs.com/docs/ios) · [Apple account guide](https://developer.apple.com/help/account/basics/about-your-developer-account/)
-4. **Add cross-device sync when needed.** The laptop browser, iPhone Home Screen app and native installation each have local data. To share one diary across them, add an authenticated sync service such as Supabase. Test entering a reflection offline and reconnecting so it appears once on both devices with one coin award.
+4. **Add cross-device sync when needed.** The laptop browser, iPhone Home Screen app and native installation each have local data. To share one diary across them, add an authenticated sync service such as Supabase. Test entering a reflection offline and reconnecting so it appears once on both devices with one coin award. See [Supabase setup](supabase/README.md) to configure account sync and run the live smoke test.
 
 ---
 
 ## 12. Roadmap
 
 ### MVP
-- [ ] Persistent local data and real reading dates
-- [ ] History timeline and calendar backed by saved entries
+- [x] Persistent local data and real reading dates
+- [x] History timeline and calendar backed by saved entries
 - [ ] Vercel deployment and offline iPhone Home Screen installation
 - [ ] Add and manage books (bookshelf)
 - [ ] Log a reading session with a diary entry (claims the day)

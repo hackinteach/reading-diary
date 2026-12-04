@@ -46,20 +46,71 @@ body input,body select,body textarea{font-family:var(--sans);font-weight:400}
 .mission{grid-column:1/-1;background:#f1eccf;color:#292337;padding:16px clamp(16px,4vw,54px)}.mission ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));list-style:none;margin:0;padding:0;gap:12px}.mission li{display:flex;align-items:center;gap:8px;line-height:1.25;font-size:.9rem}.mission b{display:grid;place-items:center;flex:none;width:25px;height:25px;border:1px solid currentColor;border-radius:50%}.mission .complete b{color:white;background:#443172}.mission-note{margin:12px 0 0;font-size:.9rem}.goal-strip{padding-block:12px}:focus-visible{outline:3px solid #a63862;outline-offset:3px}.jacket :focus-visible,.side :focus-visible{outline-color:#fff}.nav{padding-inline:max(4px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-right))}@media(max-width:600px){.mission li{flex-direction:column;align-items:flex-start}.mission ol{gap:8px}.mission{padding:14px}.mission li span{max-width:12ch}}
 #quickLog{position:fixed;z-index:2;right:max(24px,env(safe-area-inset-right));bottom:24px;border:2px solid var(--ink);box-shadow:3px 3px var(--ink);min-height:48px}main{padding-bottom:100px}#notice{bottom:84px}.jacket-action:empty{display:none}@media(max-width:760px){#quickLog{right:max(16px,env(safe-area-inset-right));bottom:calc(72px + env(safe-area-inset-bottom))}main{padding-bottom:calc(148px + env(safe-area-inset-bottom))}#notice{bottom:calc(132px + env(safe-area-inset-bottom))}}
 .jacket-action{min-height:48px}.jacket-action #quickLog.in-jacket{position:static}.streak-emblem{width:42px;height:48px;flex:none;display:block}
+.daily-earnings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.daily-earnings strong,.daily-earnings span{display:block}
+.daily-earnings strong{font-size:clamp(1rem,2.6vw,1.5rem);line-height:1.2}
+.daily-earnings span{font-size:.85rem;margin-top:4px}
+.week [aria-current=date]{outline:2px solid var(--green);outline-offset:2px}
+#quickLog[hidden]{display:none}
 </style></head><body>
 <a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><span class="balance" id="balance"></span></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="dialogContent"></div></dialog>
+<script src="vendor/dexie.min.js"></script>
+<script src="sync-config.js"></script>
 <script>
 const paths={book:'M4 19V5a1 1 0 0 1 1-1h6v15H5a1 1 0 0 0-1 1m7-1h8V5a1 1 0 0 0-1-1h-7',today:'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',shop:'M4 8h16v13H4z M8 8V6a4 4 0 0 1 8 0v2',diary:'M5 3h14v18H5z M8 8h8m-8 4h8m-8 4h5',profile:'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',coin:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 8v8',flame:'M12 22c-5 0-8-3-8-7 0-3 2-5 3-6 0 2 1 3 2 3-1-5 3-7 3-10 1 3 6 5 6 10l2-2c3 6-1 12-8 12z',arrow:'M4 12h15m-6-6 6 6-6 6'};
 const icon=(name,cls='')=>'<svg class="icon '+cls+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tabs={today:'Today',shop:'Shop',book:'Bookshelf',diary:'History',profile:'Profile'};
-const dates={today:'2026-12-04',yesterday:'2026-12-03'};
+const dailyCoins=20;
+const localDay=(offset=0)=>{
+ const date=new Date();
+ date.setDate(date.getDate()+offset);
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+};
+const shiftDay=(key,offset)=>{
+ const date=new Date(key+'T12:00:00Z');
+ date.setUTCDate(date.getUTCDate()+offset);
+ return date.toISOString().slice(0,10);
+};
 const formatDate=date=>new Intl.DateTimeFormat('en',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(date));
-const state={coins:1240,xp:460,goal:20,freeze:0,pin:3,filter:'',books:[{id:1,title:'Piranesi',author:'Susanna Clarke',total:272,page:128,status:'reading'},{id:2,title:'A Psalm for the Wild-Built',author:'Becky Chambers',total:160,page:160,status:'finished'}],rewards:[{id:1,name:'Café coffee',price:100},{id:2,name:'New book',price:300},{id:3,name:'Running shoes',price:2000}],entries:[{date:'2026-12-03',book:1,minutes:22,text:'Piranesi knows the House through small acts of attention. I liked how he treats a place that could feel lonely as somewhere worth caring for.'}],transactions:[]};
-let screen='today',noticeTimer;
-let calendarDate=state.entries[0]?.date??dates.today;
+const initialState={
+ goal:20,freeze:0,pin:3,
+ books:[{id:1,title:'Piranesi',author:'Susanna Clarke',total:272,page:128,status:'reading'},{id:2,title:'A Psalm for the Wild-Built',author:'Becky Chambers',total:160,page:160,status:'finished'}],
+ rewards:[{id:1,name:'Café coffee',price:100},{id:2,name:'New book',price:300},{id:3,name:'Running shoes',price:2000}],
+ entries:[],transactions:[]
+};
+const db=new Dexie('reading-diary');
+db.version(1).stores({journal:'id'});
+let journalId='local', accountEmail='', accountSync, syncStatus='', syncConflict=false;
+// Keep the journal and its ledger in the same read-write transaction.
+async function updateJournal(change){
+ const id=journalId;
+ const [next,outcome]=await db.transaction('rw',db.journal,async ()=>{
+   const record=await db.journal.get(id);
+   const journal=record?.data??structuredClone(initialState);
+   const result=change(journal);
+   if(!result?.error) await db.journal.put({...record,id,data:journal});
+   return [result?.error?record?.data??structuredClone(initialState):journal,result];
+ });
+ if(id===journalId){
+   state=next;
+   if(!outcome?.error&&id!=='local')void accountSync.sync();
+ }
+ return outcome;
+}
+async function saveChange(change){
+ try{
+   return await updateJournal(change);
+ }catch(error){
+   console.error(error);
+   return {error:'Changes could not be saved on this device. Please try again.'};
+ }
+}
+let state;
+let filter='',screen='today',noticeTimer;
+let calendarDate=localDay();
 function notice(message){$('notice').textContent=message;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3600)}
 let celebrationTimer;
 function celebrate(message){
@@ -82,8 +133,31 @@ function celebrate(message){
 }
 const btn=(label,action,extra='ghost',attrs='')=>'<button class="btn '+extra+'" data-action="'+action+'" '+attrs+'>'+label+'</button>';
 const num=value=>value.toLocaleString('en');
-const hasToday=()=>state.entries.some(e=>e.date===dates.today);
-const currentStreak=()=>7+Number(hasToday());
+const hasToday=()=>state.entries.some(e=>e.date===localDay());
+const xpFor=entry=>entry.minutes+5;
+const balance=(journal=state)=>journal.transactions.reduce((total,transaction)=>total+transaction.amount,0);
+function currentStreak(journal=state){
+ const days=new Set(journal.entries.map(entry=>entry.date));
+ let day=days.has(localDay())?localDay():localDay(-1);
+ let count=0;
+ while(days.has(day)){
+   count++;
+   day=shiftDay(day,-1);
+ }
+ return count;
+}
+const recentDays=count=>Array.from({length:count},(_,index)=>localDay(index-count+1));
+function streakWeek(){
+ const today=localDay();
+ const weekday=(new Date().getDay()+6)%7;
+ const days=new Set(state.entries.map(entry=>entry.date));
+ return ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((label,index)=>{
+   const day=shiftDay(today,index-weekday);
+   const logged=days.has(day);
+   const status=logged?'Reflection saved':day===today?'Today':day>today?'Upcoming':'No reflection';
+   return '<div class="day"><span>'+label+'</span><b class="'+(logged?'done':day===today?'now':'')+'" aria-label="'+status+'"'+(day===today?' aria-current="date"':'')+'>'+(logged?'✓':day===today?'·':'–')+'</b></div>';
+ }).join('');
+}
 const meter=(value,max,label)=>'<div class="meter" role="progressbar" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+Math.min(max,value)+'"><i style="width:'+Math.min(100,value/max*100)+'%"></i></div>';
 const bookCard=b=>'<div class="book"><div class="cover" aria-hidden="true"><span>'+esc(b.title)+'</span><em>◆</em><small>'+esc(b.author)+'</small></div><div><h3>'+esc(b.title)+'</h3><p class="subtitle">'+esc(b.author)+'</p>'+meter(b.page,b.total,'Book progress')+'<small>'+b.page+' of '+b.total+' pages · '+Math.round(b.page/b.total*100)+'%</small></div></div>';
 const heading=(title,desc='')=>'<header class="intro"><h1>'+title+'</h1>'+(desc?'<p class="muted">'+desc+'</p>':'')+'</header>';
@@ -93,30 +167,25 @@ function bookmark(happy){
  return '<svg class="pip" aria-hidden="true" viewBox="0 0 88 90" fill="none" stroke="#30263d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate('+(happy?'8':'-7')+' 44 45)"><path d="M34 65l-4 14-7 1m29-15 4 14 8 1" stroke="#fff6df" stroke-width="4"/><path d="'+arms+'" stroke="#fff6df" stroke-width="4"/><path d="M25 18h37v53L44 60 25 73z" fill="#eeff66"/><path d="M25 18q0-7 8-7h30l-1 7z" fill="#ffa8c2"/>'+eyes+'<path d="M39 44q6 '+(happy?'11':'5')+' 12-1"/><path d="M31 42h3m20-1h3" stroke="#d86a81"/></g></svg>';
 }
 function readingMission(entry){
- const goal=entry?.goalAtClaim??state.goal;
  const earned=entry?.coinsEarned??0;
- const steps=[
-   [entry?entry.minutes+' min read':'Read '+goal+' minutes',Boolean(entry&&entry.minutes>=goal)],
-   [entry?'Reflection saved':'Write a reflection',Boolean(entry)],
-   [entry?'+'+earned+' coins':'Earn 20 coins',earned>0]
- ];
- return '<div class="mission"><ol aria-label="Daily reading challenge">'+steps.map(([label,done],index)=>'<li class="'+(done?'complete':'')+'"><b aria-hidden="true">'+(done?'✓':index+1)+'</b><span>'+label+'</span></li>').join('')+'</ol>'+(entry?'<p class="mission-note">+'+(entry.minutes+5)+' XP for reading and reflecting.</p>':'')+'</div>';
+ if(!entry) return '<div class="mission"><ol aria-label="Daily reading challenge"><li><b aria-hidden="true">1</b><span>Meet your reading goal</span></li><li><b aria-hidden="true">2</b><span>Write a reflection</span></li><li><b aria-hidden="true">3</b><span>Earn '+dailyCoins+' coins</span></li></ol></div>';
+ return '<div class="mission"><div class="daily-earnings"><div><strong>'+entry.minutes+' min</strong><span>Read today</span></div><div><strong>+'+xpFor(entry)+' XP</strong><span>Earned today</span></div><div><strong>'+earned+' coins</strong><span>Earned today</span></div></div><p class="mission-note">Reflection saved. '+(earned?'Daily goal met.':'Daily goal missed.')+'</p></div>';
 }
 function streakEmblem(){
  return '<svg class="streak-emblem" viewBox="0 0 42 48" aria-hidden="true"><path d="M20 44C10 44 4 38 4 29c0-7 4-12 9-17-1 6 0 8 3 10C15 13 22 9 22 3c8 6 13 13 11 22l4-5c5 13-1 24-17 24Z" fill="#e57841" stroke="#42263b" stroke-width="2.5" stroke-linejoin="round"/><path d="M21 39c-5 0-8-3-8-7 0-3 2-6 4-8 0 4 1 5 3 6 0-5 4-8 4-12 3 4 5 8 5 12 0 5-3 9-8 9Z" fill="#ffe5a2"/></svg>';
 }
 function today(){
- const entry=state.entries.find(e=>e.date===dates.today), book=state.books.find(b=>b.status==='reading'), reward=state.rewards.find(r=>r.id===state.pin&&!r.redeemed);
- const minutes=entry?.minutes??0;
+ const entry=state.entries.find(e=>e.date===localDay()), book=state.books.find(b=>b.status==='reading'), reward=state.rewards.find(r=>r.id===state.pin&&!r.redeemed);
+ const minutes=entry?.minutes??0, goal=entry?.goalAtClaim??state.goal;
  const featured=entry?state.books.find(b=>b.id===entry.book):book;
  const title=featured?esc(featured.title):'Pick your first book';
  const meta=featured?esc(featured.author)+' · Page '+featured.page+' of '+featured.total:'Add a title to begin your diary.';
- return heading('Today')+'<section class="jacket"><div class="jacket-copy"><p class="jacket-label">'+(entry?'Today’s reflection':'Currently reading')+'</p><h2>'+title+'</h2><p class="jacket-meta">'+meta+'</p><div class="jacket-action">'+(!entry&&!book?btn('Add a book','add-book','alt'):'')+'</div></div><div class="jacket-art" aria-hidden="true"><div class="paperback"><i></i><i></i><i></i></div>'+bookmark(Boolean(entry))+'</div><div class="goal-strip"><span>Daily goal</span>'+meter(minutes,state.goal,'Daily goal')+'<strong>'+minutes+' / '+state.goal+' min</strong></div>'+readingMission(entry)+'</section><div class="daily-details"><div class="stack"><section class="card streak"><div class="row"><h2>'+currentStreak()+'-day streak</h2>'+streakEmblem()+'</div><div class="week" aria-label="This week">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>'<div class="day"><span>'+d+'</span><b class="'+(i<4||i===4&&entry?'done':i===4?'now':'')+'" aria-label="'+(i<4||i===4&&entry?'Claimed':i===4?'Today':'Upcoming')+'">'+(i<4||i===4&&entry?'✓':i===4?'·':'–')+'</b></div>').join('')+'</div></section><section class="card"><div class="caps">Pinned reward</div>'+(reward?'<div class="row"><h3>'+esc(reward.name)+'</h3>'+btn('Shop','open-shop')+'</div>'+meter(state.coins,reward.price,'Reward savings')+'<small>'+num(state.coins)+' / '+num(reward.price)+' coins</small>':'<p class="empty">Pin a reward from your wishlist to track your savings.</p>'+btn('Open shop','open-shop'))+'</section></div></div>';
+ return heading('Today')+'<section class="jacket"><div class="jacket-copy"><p class="jacket-label">'+(entry?'Today’s reflection':'Currently reading')+'</p><h2>'+title+'</h2><p class="jacket-meta">'+meta+'</p><div class="jacket-action">'+(!entry&&!book?btn('Add a book','add-book','alt'):'')+'</div></div><div class="jacket-art" aria-hidden="true"><div class="paperback"><i></i><i></i><i></i></div>'+bookmark(Boolean(entry))+'</div><div class="goal-strip"><span>Daily goal</span>'+meter(minutes,goal,'Daily reading goal in minutes')+'<strong>'+minutes+' / '+goal+' min</strong></div>'+readingMission(entry)+'</section><div class="daily-details"><div class="stack"><section class="card streak"><div class="row"><h2>'+currentStreak()+'-day streak</h2>'+streakEmblem()+'</div><div class="week" aria-label="This week">'+streakWeek()+'</div></section><section class="card"><div class="caps">Pinned reward</div>'+(reward?'<div class="row"><h3>'+esc(reward.name)+'</h3>'+btn('Shop','open-shop')+'</div>'+meter(balance(),reward.price,'Reward savings')+'<small>'+num(balance())+' / '+num(reward.price)+' coins</small>':'<p class="empty">Pin a reward from your wishlist to track your savings.</p>'+btn('Open shop','open-shop'))+'</section></div></div>';
 
 }
 function shop(){
  const wishlist=state.rewards.filter(r=>!r.redeemed), trophies=state.rewards.filter(r=>r.redeemed);
- return heading('Shop','Save coins for things you want in real life.')+'<div class="grid"><div class="stack"><section class="card"><div class="row"><h2>Wishlist</h2>'+btn('New reward','add-reward','')+'</div><div class="list">'+(wishlist.length?wishlist.map(r=>'<article class="card"><div class="row"><h3>'+esc(r.name)+'</h3><span class="tag">'+num(r.price)+' coins</span></div><div class="actions">'+btn(state.pin===r.id?'Unpin':'Pin goal','pin','ghost','data-id="'+r.id+'" aria-pressed="'+(state.pin===r.id)+'"')+btn('Redeem','redeem','', 'data-id="'+r.id+'" '+(state.coins<r.price?'disabled':''))+'</div>'+(state.coins<r.price?'<small>'+num(r.price-state.coins)+' coins to go</small>':'')+'</article>').join(''):'<p>Add a wishlist item to start saving.</p>')+'</div></section></div><div class="stack"><section class="card"><h2>Streak freezes</h2><p>'+state.freeze+' of 2 held. A freeze is used automatically on a missed day.</p>'+btn('Buy for 50 coins','freeze','ghost',state.freeze>=2||state.coins<50?'disabled':'')+'</section><section class="card"><h2>Trophy room</h2>'+(trophies.length?trophies.map(r=>'<div class="journal"><h3>'+esc(r.name)+'</h3><p class="subtitle">Redeemed '+formatDate(r.redeemed)+' · '+r.days+' reading days</p>'+(r.got?'<p>✓ Got it</p>':btn('Mark as got it','got','ghost','data-id="'+r.id+'"'))+'</div>').join(''):'<p class="muted">Your redeemed rewards will appear here.</p>')+'</section></div></div>';
+ return heading('Shop','Save coins for things you want in real life.')+'<div class="grid"><div class="stack"><section class="card"><div class="row"><h2>Wishlist</h2>'+btn('New reward','add-reward','')+'</div><div class="list">'+(wishlist.length?wishlist.map(r=>'<article class="card"><div class="row"><h3>'+esc(r.name)+'</h3><span class="tag">'+num(r.price)+' coins</span></div><div class="actions">'+btn(state.pin===r.id?'Unpin':'Pin goal','pin','ghost','data-id="'+r.id+'" aria-pressed="'+(state.pin===r.id)+'"')+btn('Redeem','redeem','', 'data-id="'+r.id+'" '+(balance()<r.price?'disabled':''))+'</div>'+(balance()<r.price?'<small>'+num(r.price-balance())+' coins to go</small>':'')+'</article>').join(''):'<p>Add a wishlist item to start saving.</p>')+'</div></section></div><div class="stack"><section class="card"><h2>Streak freezes</h2><p>'+state.freeze+' of 2 held. A freeze is used automatically on a missed day.</p>'+btn('Buy for 50 coins','freeze','ghost',state.freeze>=2||balance()<50?'disabled':'')+'</section><section class="card"><h2>Trophy room</h2>'+(trophies.length?trophies.map(r=>'<div class="journal"><h3>'+esc(r.name)+'</h3><p class="subtitle">Redeemed '+formatDate(r.redeemed)+' · '+r.days+' reading days</p>'+(r.got?'<p>✓ Got it</p>':btn('Mark as got it','got','ghost','data-id="'+r.id+'"'))+'</div>').join(''):'<p class="muted">Your redeemed rewards will appear here.</p>')+'</section></div></div>';
 }
 function shelf(){return heading('Bookshelf','Keep track of the books you’re reading and the ones you’ve finished.')+'<div class="actions">'+btn('Add book','add-book','')+'</div><div class="grid section">'+['reading','finished','wishlist'].map(s=>'<section class="card"><h2>'+({reading:'Reading',finished:'Finished',wishlist:'Want to read'}[s])+'</h2>'+(state.books.some(b=>b.status===s)?state.books.filter(b=>b.status===s).map(b=>'<article class="section">'+bookCard(b)+btn('Edit book','edit-book','ghost','data-id="'+b.id+'"')+'</article>').join(''):'<p class="muted">No books here yet.</p>')+'</section>').join('')+'</div>'}
 function calendar(){
@@ -134,12 +203,17 @@ function calendar(){
  return heading('History calendar')+'<nav class="actions cal-nav" aria-label="History views">'+btn('Timeline','open-diary')+'</nav><section class="card cal-panel"><div class="row"><button class="btn ghost" data-action="prev-month" aria-label="Previous month">‹</button><h2>'+title+'</h2><button class="btn ghost" data-action="next-month" aria-label="Next month">›</button></div><div class="cal-days">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<small>'+d+'</small>').join('')+'<span hidden></span>'+'<span aria-hidden="true"></span>'.repeat(offset)+days+'</div><small>● Diary entry</small></section><section class="card section" aria-live="polite"><h2>'+formatDate(calendarDate)+'</h2>'+(entry?'<article class="journal"><strong>'+esc(state.books.find(b=>b.id===entry.book)?.title)+'</strong><p>'+esc(entry.text)+'</p><small>'+entry.minutes+' min read</small></article>':'<p>No diary entry for this day.</p>')+'</section>';
 }
 function diary(){
- const entries=state.entries.filter(e=>!state.filter||e.book===Number(state.filter));
- return heading('History','Revisit what stayed with you.')+'<nav class="actions cal-nav" aria-label="History views">'+btn('Calendar','open-calendar')+'</nav>'+'<div class="card"><div class="row"><label for="filter">Filter by book</label>'+btn('Export Markdown','export')+'</div><select id="filter" aria-label="Filter by book"><option value="">All books</option>'+state.books.map(b=>'<option value="'+b.id+'" '+(String(b.id)===state.filter?'selected':'')+'>'+esc(b.title)+'</option>').join('')+'</select>'+entries.map(e=>'<article class="journal section"><div class="caps">'+formatDate(e.date)+' · '+esc(state.books.find(b=>b.id===e.book)?.title||'Book')+'</div><p>'+esc(e.text)+'</p><small>'+e.minutes+' min read</small></article>').join('')+(entries.length?'':'<p class="empty">No entries for this book yet.</p>')+'</div>';
+ const entries=state.entries.filter(e=>!filter||e.book===Number(filter));
+ return heading('History','Revisit what stayed with you.')+'<nav class="actions cal-nav" aria-label="History views">'+btn('Calendar','open-calendar')+(hasToday()&&!state.entries.some(entry=>entry.date===localDay(-1))?btn('Log yesterday’s reading','log'):'')+'</nav>'+'<div class="card"><div class="row"><label for="filter">Filter by book</label>'+btn('Export Markdown','export')+'</div><select id="filter" aria-label="Filter by book"><option value="">All books</option>'+state.books.map(b=>'<option value="'+b.id+'" '+(String(b.id)===filter?'selected':'')+'>'+esc(b.title)+'</option>').join('')+'</select>'+entries.map(e=>'<article class="journal section"><div class="caps">'+formatDate(e.date)+' · '+esc(state.books.find(b=>b.id===e.book)?.title||'Book')+'</div><p>'+esc(e.text)+'</p><small>'+e.minutes+' min read</small></article>').join('')+(entries.length?'':'<p class="empty">No entries for this book yet.</p>')+'</div>';
 }
-function profile(){return heading('Profile','See the reading habit you’re building.')+'<div class="grid"><section class="card"><h2>Level '+(4+Math.floor(state.xp/500))+' · Bookworm</h2><div class="stats"><div><strong>'+num(state.xp)+'</strong>Lifetime XP</div><div><strong>'+currentStreak()+'</strong>Day streak</div><div><strong>'+state.books.filter(b=>b.status==='finished').length+'</strong>Finished</div></div><div class="actions">'+btn('Daily goal settings','settings')+'</div></section><section class="card"><h2>Reading activity</h2><div class="heat" aria-hidden="true">'+Array.from({length:28},(_,i)=>'<span class="'+(i>=20&&i<27||i===27&&hasToday()?'read':'')+'"></span>').join('')+'</div><p>'+currentStreak()+' reading days in the last 28 days</p><small>Older days on the left. Filled squares represent reading days.</small></section><section class="card"><h2>Badges</h2><div class="actions"><span class="tag">First Finish</span><span class="tag">7-day Streak</span>'+(state.rewards.some(r=>r.redeemed)?'<span class="tag">First Reward Redeemed</span>':'')+'</div></section><section class="card"><h2>Coin activity</h2><p><strong>'+num(state.coins)+' coins available</strong></p>'+(state.transactions.length?state.transactions.map(t=>'<div class="row"><span>'+esc(t.label)+'</span><strong>'+(t.amount>0?'+':'')+num(t.amount)+'</strong></div>').join(''):'<p class="muted">Recent earnings and purchases will appear here.</p>')+'</section></div>'}
+function profile(){
+ const xp=state.entries.reduce((total,entry)=>total+xpFor(entry),0);
+ const days=new Set(state.entries.map(entry=>entry.date));
+ const recent=recentDays(28);
+ return heading('Profile','See the reading habit you’re building.')+'<div class="grid"><section class="card"><h2>Level '+(1+Math.floor(xp/500))+' · Bookworm</h2><div class="stats"><div><strong>'+num(xp)+'</strong>Lifetime XP</div><div><strong>'+currentStreak()+'</strong>Day streak</div><div><strong>'+state.books.filter(b=>b.status==='finished').length+'</strong>Finished</div></div><div class="actions">'+btn('Daily goal settings','settings')+'</div></section><section class="card"><h2>Reading activity</h2><div class="heat" aria-hidden="true">'+recent.map(day=>'<span class="'+(days.has(day)?'read':'')+'"></span>').join('')+'</div><p>'+recent.filter(day=>days.has(day)).length+' reading days in the last 28 days</p><small>Older days on the left. Filled squares represent reading days.</small></section><section class="card"><h2>Badges</h2><div class="actions"><span class="tag">First Finish</span>'+ (currentStreak()>=7?'<span class="tag">7-day Streak</span>':'')+''+(state.rewards.some(r=>r.redeemed)?'<span class="tag">First Reward Redeemed</span>':'')+'</div></section><section class="card"><h2>Coin activity</h2><p><strong>'+num(balance())+' coins available</strong></p>'+(state.transactions.length?state.transactions.map(t=>'<div class="row"><span>'+esc(t.label)+'</span><strong>'+(t.amount>0?'+':'')+num(t.amount)+'</strong></div>').join(''):'<p class="muted">Recent earnings and purchases will appear here.</p>')+'</section></div>'}
 let jacketObserver;
 function render(focus=false){
+ $('date').textContent=new Intl.DateTimeFormat('en',{weekday:'long',day:'numeric',month:'short',year:'numeric'}).format(new Date());
  const quick=$('quickLog');
  jacketObserver?.disconnect();
  if(quick.parentElement!==document.body)document.body.append(quick);
@@ -147,9 +221,10 @@ function render(focus=false){
  const logged=hasToday();
  $('quickLog').textContent=logged?'View today’s log':'Log reading + diary';
  $('quickLog').dataset.action=logged?'view-today-log':'log';
- $('balance').innerHTML=icon('coin')+num(state.coins)+' coins';
+ $('balance').innerHTML=icon('coin')+num(balance())+' coins';
  $('nav').innerHTML=Object.entries(tabs).map(([id,label])=>'<button data-action="open-'+id+'" '+((screen===id||screen==='calendar'&&id==='diary')?'aria-current="page"':'')+'>'+icon(id)+label+'</button>').join('');
  $('view').innerHTML=({today,shop,book:shelf,diary,calendar,profile}[screen])();
+ if(screen==='profile'&&accountSync)renderAccount();
  const slot=$('view').querySelector('.jacket-action');
  if(slot&&!slot.childElementCount){
    slot.append(quick);
@@ -169,57 +244,79 @@ function dialog(title,fields,submit,handler){
  const openerAction=opener?.dataset.action,openerId=opener?.dataset.id;
  $('dialogContent').innerHTML='<div class="row"><h2 id="dialogTitle">'+title+'</h2><button class="plain" type="button" data-action="close">Close</button></div><form class="form">'+fields+'<p class="error" role="alert" hidden></p><button class="btn" type="submit">'+submit+'</button></form>';
  const form=$('modal').querySelector('form');
- form.addEventListener('submit',e=>{
+ form.addEventListener('submit',async e=>{
    e.preventDefault();
-   const result=handler(new FormData(form));
-   if(result){const error=form.querySelector('.error');error.textContent=result;error.hidden=false;return}
+   const submitButton=form.querySelector('[type=submit]');
+   if(submitButton.disabled)return;
+   const values=new FormData(form);
+   submitButton.disabled=true;
+   const result=await saveChange(journal=>handler(values,journal));
+   submitButton.disabled=false;
+   if(result?.error){const error=form.querySelector('.error');error.textContent=result.error;error.hidden=false;return}
    $('modal').close();render();
+   if(result?.celebration)celebrate(result.celebration);
+   if(result?.message)notice(result.message);
    const controls=[...$('view').querySelectorAll('button[data-action]:not(:disabled)')];
    (opener?.id==='quickLog'?$('quickLog'):controls.find(b=>b.dataset.action===openerAction&&b.dataset.id===openerId)||controls[0]||$('main')).focus({preventScroll:true});
  });
  $('modal').showModal();
  (form.querySelector('input,select,textarea')||form.querySelector('button')).focus();
 }
-function ledger(label,amount){state.transactions.unshift({label,amount});state.coins+=amount}
+function entityId(){
+ const [high,low]=crypto.getRandomValues(new Uint32Array(2));
+ return (high & 0xffff)*2**32+low;
+}
+function ledger(journal,label,amount,date=localDay(),id=crypto.randomUUID()){
+ journal.transactions.unshift({id,label,amount,date});
+}
 function logDialog(){
- const available=Object.entries(dates).filter(([,date])=>!state.entries.some(e=>e.date===date));
+ const available=[['Today',localDay()],['Yesterday',localDay(-1)]].filter(([,date])=>!state.entries.some(e=>e.date===date));
+ if(!available.length){notice('Those reading days already have reflections.');return}
  if(!state.books.some(b=>b.status==='reading')){editBook();return}
- dialog('Log reading + diary','<label>Reading day<select name="date">'+available.map(([key,date])=>'<option value="'+date+'">'+(key==='today'?'Today':'Yesterday')+' · '+formatDate(date)+'</option>').join('')+'</select></label><label>Book<select name="book">'+state.books.filter(b=>b.status==='reading').map(b=>'<option value="'+b.id+'">'+esc(b.title)+'</option>').join('')+'</select></label><div class="row"><label>Minutes read<input name="minutes" type="number" min="1" max="1440" required></label><label>Page reached (optional)<input name="page" type="number" min="1"></label></div><label>Reflection<textarea required name="reflection" rows="4" aria-describedby="hint"></textarea></label><small id="hint">Write 2–3 sentences. What do you want to remember? About 280 characters is a starting point.</small><small>Read '+state.goal+' minutes and save a reflection to earn daily claim coins.</small>','Save reflection',f=>{
-   const book=state.books.find(b=>b.id===Number(f.get('book'))), page=Number(f.get('page')), minutes=Number(f.get('minutes')), reflection=f.get('reflection').trim();
-   if(!reflection)return 'Write a reflection before saving.';
-   if(page>book.total)return 'Enter a page at or below '+book.total+'.';
+ dialog('Log reading + diary','<label>Reading day<select name="date">'+available.map(([key,date])=>'<option value="'+date+'">'+key+' · '+formatDate(date)+'</option>').join('')+'</select></label><label>Book<select name="book">'+state.books.filter(b=>b.status==='reading').map(b=>'<option value="'+b.id+'">'+esc(b.title)+'</option>').join('')+'</select></label><div class="row"><label>Minutes read<input name="minutes" type="number" min="1" max="1440" required></label><label>Page reached (optional)<input name="page" type="number" min="1"></label></div><label>Reflection<textarea required name="reflection" rows="4" aria-describedby="hint"></textarea></label><small id="hint">Write 2–3 sentences. What do you want to remember? About 280 characters is a starting point.</small><small>Read '+state.goal+' minutes and save a reflection to earn daily claim coins.</small>','Save reflection',(f,journal)=>{
    const date=f.get('date');
-   if(!available.some(([,day])=>day===date)||state.entries.some(e=>e.date===date))return 'This day already has a reflection.';
-   state.entries.unshift({date,book:book.id,minutes,text:reflection,goalAtClaim:state.goal,coinsEarned:minutes>=state.goal?20:0});state.entries.sort((a,b)=>b.date.localeCompare(a.date));
+   if(journal.entries.some(entry=>entry.date===date))return {error:'This day already has a reflection.'};
+   if(date!==localDay()&&date!==localDay(-1))return {error:'Choose today or yesterday.'};
+   const book=journal.books.find(book=>book.id===Number(f.get('book'))&&book.status==='reading');
+   const page=Number(f.get('page')),minutes=Number(f.get('minutes')),reflection=f.get('reflection').trim();
+   if(!book)return {error:'Choose a book you are currently reading.'};
+   if(!reflection)return {error:'Write a reflection before saving.'};
+   if(!Number.isInteger(minutes)||minutes<1||minutes>1440)return {error:'Enter between 1 and 1440 minutes.'};
+   if(!Number.isInteger(page)||page<0||page>book.total)return {error:'Enter a page at or below '+book.total+'.'};
+   const coinsEarned=minutes>=journal.goal?dailyCoins:0;
+   const entry={date,book:book.id,minutes,text:reflection,goalAtClaim:journal.goal,coinsEarned};
+   journal.entries.unshift(entry);
+   journal.entries.sort((a,b)=>b.date.localeCompare(a.date));
    book.page=Math.max(book.page,page);
    if(book.page===book.total)book.status='finished';
-   state.xp+=minutes+5;
-   if(minutes>=state.goal)ledger('Daily claim',20);
-   celebrate(minutes>=state.goal?'Day claimed · +'+(minutes+5)+' XP · +20 coins':'Reflection saved · +'+(minutes+5)+' XP');
+   if(coinsEarned)ledger(journal,'Daily claim',coinsEarned,date);
+   return {celebration:(coinsEarned?'Day claimed':'Reflection saved')+' · +'+xpFor(entry)+' XP'+(coinsEarned?' · +'+coinsEarned+' coins':'')};
  });
 }
 function editBook(id){
  const b=state.books.find(item=>item.id===id);
- dialog(b?'Edit book':'Add book','<label>Title<input required name="title" value="'+esc(b?.title)+'"></label><label>Author<input required name="author" value="'+esc(b?.author)+'"></label><div class="row"><label>Total pages<input required name="total" type="number" min="1" value="'+(b?.total??'')+'"></label><label>Page reached<input required name="page" type="number" min="0" value="'+(b?.page??0)+'"></label></div><label>Status<select name="status">'+Object.entries({reading:'Reading',finished:'Finished',wishlist:'Want to read'}).map(([key,label])=>'<option value="'+key+'" '+(b?.status===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label>','Save book',f=>{
+ dialog(b?'Edit book':'Add book','<label>Title<input required name="title" value="'+esc(b?.title)+'"></label><label>Author<input required name="author" value="'+esc(b?.author)+'"></label><div class="row"><label>Total pages<input required name="total" type="number" min="1" value="'+(b?.total??'')+'"></label><label>Page reached<input required name="page" type="number" min="0" value="'+(b?.page??0)+'"></label></div><label>Status<select name="status">'+Object.entries({reading:'Reading',finished:'Finished',wishlist:'Want to read'}).map(([key,label])=>'<option value="'+key+'" '+(b?.status===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label>','Save book',(f,journal)=>{
    const total=Number(f.get('total')), page=Number(f.get('page')), status=f.get('status'), title=f.get('title').trim(),author=f.get('author').trim();
-   if(!title||!author)return 'Enter a title and author.';
-   if(page>total)return 'Page reached cannot exceed the total pages.';
-   const next={id:b?.id??Date.now(),title,author,total,page:status==='finished'?total:page,status:page===total?'finished':status};
-   if(b)Object.assign(b,next);else state.books.push(next);
-   notice('Book saved');
+   if(!title||!author)return {error:'Enter a title and author.'};
+   if(page>total)return {error:'Page reached cannot exceed the total pages.'};
+   const next={id:b?.id??entityId(),title,author,total,page:status==='finished'?total:page,status:page===total?'finished':status};
+   const index=journal.books.findIndex(book=>book.id===id);
+   if(index===-1)journal.books.push(next);else journal.books[index]=next;
+   return {message:'Book saved'};
  });
 }
 function rewardDialog(){
- dialog('New reward','<label>Reward name<input name="name" required maxlength="80"></label><label>Price in coins<input name="price" type="number" min="1" max="1000000" required></label>','Save reward',f=>{
-  const name=f.get('name').trim();if(!name)return 'Enter a reward name.';
-  state.rewards.push({id:Date.now(),name,price:Number(f.get('price'))});notice('Reward added');
+ dialog('New reward','<label>Reward name<input name="name" required maxlength="80"></label><label>Price in coins<input name="price" type="number" min="1" max="1000000" required></label>','Save reward',(f,journal)=>{
+  const name=f.get('name').trim();if(!name)return {error:'Enter a reward name.'};
+  journal.rewards.push({id:entityId(),name,price:Number(f.get('price'))});
+  return {message:'Reward added'};
  });
 }
 function exportDiary(){
  const markdown=['# Reading Diary',...state.entries.map(e=>'## '+e.date+' · '+state.books.find(b=>b.id===e.book)?.title+'\n\n'+e.minutes+' minutes\n\n'+e.text)].join('\n\n');
  const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download='reading-diary.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('Diary exported');
 }
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
  const control=e.target.closest('[data-action]');if(!control)return;
  const {action,id}=control.dataset,reward=state.rewards.find(r=>r.id===Number(id));
  if(action.startsWith('open-')){const next=action.slice(5);if(screen!==next)location.hash=next;return}
@@ -231,22 +328,165 @@ document.addEventListener('click',e=>{
  calendarDate=date.toISOString().slice(0,10);render();$('view').querySelector('[data-action="'+action+'"]').focus();break;
  }
  case 'close':$('modal').close();break;
- case 'view-today-log':calendarDate=dates.today;if(screen!=='calendar')location.hash='calendar';else render(true);break;
+ case 'view-today-log':calendarDate=localDay();if(screen!=='calendar')location.hash='calendar';else render(true);break;
  case 'log':logDialog();break;
  case 'add-book':editBook();break;
  case 'edit-book':editBook(Number(id));break;
  case 'add-reward':rewardDialog();break;
- case 'pin':state.pin=state.pin===reward.id?null:reward.id;render();$('view').querySelector('[data-action="pin"][data-id="'+id+'"]')?.focus();break;
- case 'redeem':dialog('Redeem '+esc(reward.name)+'?','<p>Spend '+num(reward.price)+' coins. Mark it as got it in the Trophy room after you buy it in real life.</p>','Redeem reward',()=>{
-   if(reward.redeemed||state.coins<reward.price)return 'This reward is unavailable.';
-   ledger('Redeemed '+reward.name,-reward.price);reward.redeemed=dates.today;reward.days=currentStreak();celebrate('Reward unlocked · '+reward.name);});break;
- case 'got':reward.got=true;render();notice('Marked as got it');break;
- case 'freeze':if(state.freeze<2&&state.coins>=50){ledger('Streak freeze',-50);state.freeze++;render();notice('Streak freeze added')}break;
- case 'settings':dialog('Daily goal','<label>Minutes per day<select name="goal">'+[10,20,30].map((n,i)=>'<option value="'+n+'" '+(state.goal===n?'selected':'')+'>'+['Casual','Regular','Serious'][i]+' · '+n+' min</option>').join('')+'</select></label>','Save daily goal',f=>{state.goal=Number(f.get('goal'));notice('Daily goal saved')});break;
+ case 'pin':case 'got':case 'freeze':{
+   const result=await saveChange(journal=>{
+     if(action==='freeze'){
+       if(journal.freeze>=2||balance(journal)<50)return {error:'A streak freeze is unavailable.'};
+       ledger(journal,'Streak freeze',-50);
+       journal.freeze++;
+       return {message:'Streak freeze added'};
+     }
+     const item=journal.rewards.find(item=>item.id===reward.id);
+     if(action==='got'&&item.redeemed){
+       item.got=true;
+       return {message:'Marked as got it'};
+     }
+     if(action==='pin'&&!item.redeemed){
+       journal.pin=journal.pin===item.id?null:item.id;
+       return;
+     }
+     return {error:'This reward is unavailable.'};
+   });
+   render();
+   $('view').querySelector('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':''))?.focus();
+   if(result?.error||result?.message)notice(result.error??result.message);
+   break;
+ }
+ case 'redeem':dialog('Redeem '+esc(reward.name)+'?','<p>Spend '+num(reward.price)+' coins. Mark it as got it in the Trophy room after you buy it in real life.</p>','Redeem reward',(_values,journal)=>{
+   const item=journal.rewards.find(item=>item.id===reward.id);
+   if(item.redeemed||balance(journal)<item.price)return {error:'This reward is unavailable.'};
+   ledger(journal,'Redeemed '+item.name,-item.price,localDay(),'reward:'+item.id);
+   item.redeemed=localDay();
+   item.days=currentStreak(journal);
+   return {celebration:'Reward unlocked · '+item.name};
+ });break;
+ case 'settings':dialog('Daily goal','<label>Minutes per day<select name="goal">'+[10,20,30].map((n,i)=>'<option value="'+n+'" '+(state.goal===n?'selected':'')+'>'+['Casual','Regular','Serious'][i]+' · '+n+' min</option>').join('')+'</select></label>','Save daily goal',(f,journal)=>{
+   journal.goal=Number(f.get('goal'));
+   return {message:'Daily goal saved'};
+ });break;
+ case 'account-signin':case 'account-signup':openAccountDialog(action==='account-signup');break;
+ case 'account-sync':void accountSync.sync();break;
+ case 'account-signout':case 'account-import':case 'account-backup':case 'account-use-server':
+   control.disabled=true;
+   try{
+     if(action==='account-signout'){
+       const {error}=await accountSync.signOut();
+       if(error)throw error;
+     }
+     if(action==='account-import')await accountSync.importLocal();
+     if(action==='account-backup')await accountSync.downloadBackup();
+     if(action==='account-use-server'&&confirm('Use the synced diary? A backup of this device’s copy will remain available to download.')){
+       await accountSync.useServerCopy();
+     }
+   }catch(error){notice(error.message)}
+   finally{control.disabled=false}
+   break;
  case 'export':exportDiary();break;
  }
 });
-document.addEventListener('change',e=>{if(e.target.id==='filter'){state.filter=e.target.value;render();$('filter').focus()}});
+document.addEventListener('change',e=>{if(e.target.id==='filter'){filter=e.target.value;render();$('filter').focus()}});
 function route(focus=false){const hash=location.hash.slice(1);screen=(hash==='calendar'||Object.hasOwn(tabs,hash))?hash:'today';render(focus)}
-window.addEventListener('hashchange',()=>route(true));$('mark').innerHTML=icon('book');$('date').textContent='Friday · 4 Dec 2026';route();
+function renderAccount(){
+ if(screen!=='profile'||!accountSync)return;
+ let section=$('account');
+ if(!section){
+   section=document.createElement('section');
+   section.id='account';
+   section.className='card section';
+   $('view').append(section);
+ }
+ section.innerHTML='<h2>Device sync</h2>'+(accountEmail
+   ?'<p>'+esc(accountEmail)+'</p><p role="status">'+esc(syncStatus)+'</p><div class="actions">'+btn('Sync now','account-sync')+btn('Import local diary','account-import')+btn('Download backup','account-backup')+(syncConflict?btn('Use synced copy','account-use-server'):'')+btn('Sign out','account-signout')+'</div>'
+   :'<div class="actions">'+btn('Sign in','account-signin')+btn('Create account','account-signup')+'</div>');
+}
+function openAccountDialog(create){
+ const title=create?'Create account':'Sign in';
+ const fields='<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>';
+ $('dialogContent').innerHTML='<div class="row"><h2 id="dialogTitle">'+title+'</h2><button class="plain" type="button" data-action="close">Close</button></div><form class="form">'+fields+'<p class="error" role="alert" hidden></p><button class="btn" type="submit">'+title+'</button></form>';
+ const modal=$('modal'), form=modal.querySelector('form');
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   const submit=form.querySelector('[type=submit]');
+   if(submit.disabled)return;
+   submit.disabled=true;
+   try{
+     const values=new FormData(form);
+     const {data,error}=await (create?accountSync.signUp:accountSync.signIn)(values.get('email'),values.get('password'));
+     if(error)throw error;
+     modal.close();
+     if(create&&!data.session)notice('Check your email to confirm your account.');
+   }catch(error){
+     const message=form.querySelector('.error');
+     message.textContent=error.message;
+     message.hidden=false;
+   }finally{submit.disabled=false}
+ });
+ modal.showModal();
+ form.elements.email.focus();
+}
+async function refreshJournal(id){
+ const record=await db.journal.get(id);
+ if(journalId!==id)return;
+ state=record?.data??structuredClone(initialState);
+ if(!$('modal').open)render();
+}
+async function start(){
+ $('quickLog').hidden=true;
+ try{
+   state=(await db.journal.get('local'))?.data??structuredClone(initialState);
+ }catch(error){
+   console.error(error);
+   $('view').innerHTML=heading('Reading Diary','Local storage could not be opened. Check your browser’s storage settings and reload.');
+   return;
+ }
+ $('quickLog').hidden=false;
+ $('mark').innerHTML=icon('book');
+ calendarDate=state.entries[0]?.date??localDay();
+ window.addEventListener('hashchange',()=>route(true));
+ window.addEventListener('focus',()=>{
+   void refreshJournal(journalId).catch(console.error);
+   void accountSync?.sync();
+ });
+ if(window.readingDiarySync?.url&&window.readingDiarySync?.publishableKey){
+   try{
+     await new Promise((resolve,reject)=>{
+       const script=document.createElement('script');
+       script.src='vendor/supabase.js';
+       script.onload=resolve;
+       script.onerror=reject;
+       document.head.append(script);
+     });
+     const {createAccountSync}=await import('./account-sync.mjs');
+     accountSync=createAccountSync({
+       db,initialState,
+       onAccount:async (id,email)=>{
+         journalId=id;
+         accountEmail=email??'';
+         if($('modal').open)$('modal').close();
+         calendarDate=localDay();
+         filter='';
+         state=structuredClone(initialState);
+         render();
+         await refreshJournal(id);
+       },
+       onStatus:(message,conflict)=>{
+         syncStatus=message;
+         syncConflict=conflict;
+         renderAccount();
+       },
+       onRefresh:refreshJournal
+     });
+   }catch(error){
+     console.error(error);
+     notice('Device sync could not start. Local storage is available.');
+   }
+ }
+ route();
+}
+start();
 </script></body></html>
