@@ -6,6 +6,7 @@ export function createAccountSync({db, initialState, onAccount, onStatus, onRefr
 
   const client = window.supabase.createClient(url, publishableKey);
   let session;
+  let authKnown=false;
   let active;
   let queued = false;
   let remoteConflict;
@@ -84,11 +85,12 @@ export function createAccountSync({db, initialState, onAccount, onStatus, onRefr
   client.auth.onAuthStateChange((_event, next) => {
     const previous = session?.user.id;
     session = next;
-    if (previous === next?.user.id) return;
-    const id = next ? 'account:' + next.user.id : 'local';
+    if (authKnown && previous === next?.user.id) return;
+    authKnown = true;
+    const id = next ? 'account:' + next.user.id : null;
     setTimeout(async () => {
       if (session?.user.id !== next?.user.id) return;
-      report(next ? 'Waiting to sync…' : 'Saved on this device');
+      report(next ? 'Waiting to sync…' : '');
       await onAccount(id, next?.user.email);
       if (next) void sync();
     }, 0);

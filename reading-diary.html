@@ -81,7 +81,14 @@ body input,body select,body textarea{font-family:var(--sans);font-weight:400}
  .account-email{overflow-wrap:anywhere}
  .account-form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
  .account-form-actions .plain{text-align:left}
-</style></head><body>
+body.account-locked .top,body.account-locked .side-foot,body.account-locked #quickLog{display:none}
+body.account-locked main{margin-block:auto}
+.auth-screen{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:20px;align-items:start;max-width:520px}
+.auth-screen .pip{width:100px}
+.auth-screen .form{grid-column:1/-1;margin-top:0}
+.auth-screen h1{font-size:clamp(2rem,5vw,3.5rem)}
+@media(max-width:480px){.auth-screen{grid-template-columns:minmax(0,1fr) 62px;gap:10px}.auth-screen .pip{width:62px}}
+</style></head><body class="account-locked">
 <a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><div class="top-actions"><span class="balance" id="balance"></span><button type="button" class="btn ghost" id="accountAccess" data-action="account-access" hidden>Sign in</button></div></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="dialogContent"></div></dialog>
 <script src="vendor/dexie.min.js"></script>
@@ -112,10 +119,11 @@ const initialState={
 };
 const db=new Dexie('reading-diary');
 db.version(1).stores({journal:'id'});
-let journalId='local', accountEmail='', accountSync, syncStatus='', syncConflict=false;
+let journalId=null, accountEmail='', accountSync, syncStatus='', syncConflict=false;
 // Keep the journal and its ledger in the same read-write transaction.
 async function updateJournal(change){
  const id=journalId;
+ if(!id)return {error:'Sign in to save your diary.'};
  const [next,outcome]=await db.transaction('rw',db.journal,async ()=>{
    const record=await db.journal.get(id);
    const journal=record?.data??structuredClone(initialState);
@@ -123,10 +131,9 @@ async function updateJournal(change){
    if(!result?.error) await db.journal.put({...record,id,data:journal});
    return [result?.error?record?.data??structuredClone(initialState):journal,result];
  });
- if(id===journalId){
-   state=next;
-   if(!outcome?.error&&id!=='local')void accountSync.sync();
- }
+ if(id!==journalId)return {error:'Sign in to continue.'};
+ state=next;
+ if(!outcome?.error)void accountSync.sync();
  return outcome;
 }
 async function saveChange(change){
@@ -275,6 +282,7 @@ function profile(){
  return heading('Profile','See the reading habit you’re building.')+'<div class="grid"><section class="card"><h2>Level '+(1+Math.floor(xp/500))+' · Bookworm</h2><div class="stats"><div><strong>'+num(xp)+'</strong>Lifetime XP</div><div><strong>'+currentStreak()+'</strong>Day streak</div><div><strong>'+state.books.filter(b=>b.status==='finished').length+'</strong>Finished</div></div><div class="actions">'+btn('Daily goal settings','settings')+'</div></section><section class="card"><h2>Reading activity</h2><div class="heat" aria-hidden="true">'+recent.map(day=>'<span class="'+(days.has(day)?'read':'')+'"></span>').join('')+'</div><p>'+recent.filter(day=>days.has(day)).length+' reading days in the last 28 days</p><small>Older days on the left. Filled squares represent reading days.</small></section><section class="card"><h2>Badges</h2><div class="actions"><span class="tag">First Finish</span>'+ (currentStreak()>=7?'<span class="tag">7-day Streak</span>':'')+''+(state.rewards.some(r=>r.redeemed)?'<span class="tag">First Reward Redeemed</span>':'')+'</div></section><section class="card"><h2>Coin activity</h2><p><strong>'+num(balance())+' coins available</strong></p>'+(state.transactions.length?state.transactions.map(t=>'<div class="row"><span>'+esc(t.label)+'</span><strong>'+(t.amount>0?'+':'')+num(t.amount)+'</strong></div>').join(''):'<p class="muted">Recent earnings and purchases will appear here.</p>')+'</section></div>'}
 let jacketObserver;
 function render(focus=false){
+ if(!journalId)return;
  $('date').textContent=new Intl.DateTimeFormat('en',{weekday:'long',day:'numeric',month:'short',year:'numeric'}).format(new Date());
  const quick=$('quickLog');
  jacketObserver?.disconnect();
@@ -286,9 +294,6 @@ function render(focus=false){
  $('balance').innerHTML=icon('coin')+num(balance())+' coins';
  $('nav').innerHTML=Object.entries(tabs).map(([id,label])=>'<button data-action="open-'+id+'" '+((screen===id||screen==='calendar'&&id==='diary')?'aria-current="page"':'')+'>'+icon(id)+label+'</button>').join('');
  $('view').innerHTML=({today,shop,book:shelf,diary,calendar,profile}[screen])();
- const access=$('accountAccess');
- access.hidden=!accountSync;
- access.textContent=accountEmail?'Account':'Sign in';
  if(screen==='profile')renderAccount();
  const slot=$('view').querySelector('.jacket-action');
  if(slot&&!slot.childElementCount){
@@ -388,7 +393,7 @@ function exportDiary(){
  const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown'})),a=document.createElement('a');a.href=url;a.download='reading-diary.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('Diary exported');
 }
 document.addEventListener('click',async e=>{
- const control=e.target.closest('[data-action]');if(!control)return;
+ const control=e.target.closest('[data-action]');if(!control||!journalId)return;
  const {action,id}=control.dataset,reward=state.rewards.find(r=>r.id===Number(id));
  if(action.startsWith('open-')){const next=action.slice(5);if(screen!==next)location.hash=next;return}
  switch(action){
@@ -455,13 +460,8 @@ document.addEventListener('click',async e=>{
    return {message:'Daily goal saved'};
  });break;
  case 'account-access':
-   if(accountEmail){
-     if(screen!=='profile')location.hash='profile';
-     else $('account').focus();
-   }else if(accountSync)openAccountDialog(false);
-   break;
- case 'account-signin':case 'account-signup':
-   openAccountDialog(action==='account-signup');
+   if(screen!=='profile')location.hash='profile';
+   else $('account').focus();
    break;
  case 'account-sync':void accountSync.sync();break;
  case 'account-signout':case 'account-import':case 'account-backup':case 'account-use-server':
@@ -555,6 +555,7 @@ function animatePage(){
 }
 let enteredScreen;
 function route(focus=false){
+ if(!journalId)return;
  const hash=location.hash.slice(1);
  screen=(hash==='calendar'||Object.hasOwn(tabs,hash))?hash:'today';
  render(focus);
@@ -564,7 +565,7 @@ function route(focus=false){
  }
 }
 function renderAccount(){
- if(screen!=='profile')return;
+ if(!journalId||screen!=='profile')return;
  let section=$('account');
  if(!section){
    section=document.createElement('section');
@@ -573,63 +574,63 @@ function renderAccount(){
    section.tabIndex=-1;
    $('view').querySelector('.intro').after(section);
  }
- section.innerHTML='<h2>Device sync</h2>'+(accountEmail
-   ?'<p class="account-email">'+esc(accountEmail)+'</p><p role="status">'+esc(syncStatus)+'</p><div class="actions">'+btn('Sync now','account-sync')+btn('Import local diary','account-import')+btn('Download backup','account-backup')+(syncConflict?btn('Use synced copy','account-use-server'):'')+btn('Sign out','account-signout')+'</div>'
-   :accountSync
-     ?'<p>Sign in to sync your diary across devices.</p><div class="actions">'+btn('Sign in','account-signin','')+btn('Create account','account-signup')+'</div>'
-     :'<p class="muted">Sign-in is unavailable on this deployment. Your diary is saved on this device.</p>');
+ section.innerHTML='<h2>Device sync</h2><p class="account-email">'+esc(accountEmail)+'</p><p role="status">'+esc(syncStatus)+'</p><div class="actions">'+btn('Sync now','account-sync')+btn('Import local diary','account-import')+btn('Download backup','account-backup')+(syncConflict?btn('Use synced copy','account-use-server'):'')+btn('Sign out','account-signout')+'</div>';
 }
-function openAccountDialog(create){
- const modal=$('modal');
- const opener=document.activeElement;
- const openerAction=opener?.dataset.action;
-
- function showForm(create, email=''){
-   const title=create?'Create account':'Sign in';
-   $('dialogContent').innerHTML='<div class="row"><h2 id="dialogTitle">'+title+'</h2><button class="plain" type="button" data-action="close">Close</button></div>'+
-     '<p class="muted">Sync your reading and reflections across devices.</p>'+
-     '<form class="form"><label>Email<input name="email" type="email" autocomplete="username" required></label>'+
-     '<label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>'+
-     '<p class="error" role="alert" hidden></p><div class="account-form-actions"><button class="btn" type="submit">'+title+'</button>'+
-     '<button class="plain" type="button" data-auth-switch>'+(create?'Already have an account? Sign in':'Create an account')+'</button></div></form>';
-   const form=modal.querySelector('form');
-   const switchMode=form.querySelector('[data-auth-switch]');
-   const submit=form.querySelector('[type=submit]');
-   form.elements.email.value=email;
-   switchMode.addEventListener('click',()=>showForm(!create,form.elements.email.value));
-   form.addEventListener('submit',async event=>{
-     event.preventDefault();
-     if(submit.disabled)return;
-     const message=form.querySelector('.error');
-     message.hidden=true;
-     submit.disabled=true;
-     switchMode.disabled=true;
-     submit.textContent=create?'Creating account…':'Signing in…';
-     try{
-       const {data,error}=await (create?accountSync.signUp:accountSync.signIn)(form.elements.email.value.trim(),form.elements.password.value);
-       if(error)throw error;
-       if(form.isConnected)modal.close();
-       if(create&&!data.session)notice('Check your email to confirm your account.');
-     }catch(error){
-       message.textContent=error.code==='invalid_credentials'?'The email or password is incorrect.':
-         error.code==='email_not_confirmed'?'Confirm your email before signing in.':error.message;
-       message.hidden=false;
-     }finally{
-       submit.disabled=false;
-       switchMode.disabled=false;
-       submit.textContent=title;
+function lockJournal(){
+ journalId=null;
+ state=undefined;
+ enteredScreen=undefined;
+ document.body.classList.add('account-locked');
+ jacketObserver?.disconnect();
+ $('nav').replaceChildren();
+ $('notice').replaceChildren();
+ $('view').replaceChildren();
+ if($('modal').open)$('modal').close();
+ $('dialogContent').replaceChildren();
+}
+function showSignIn(create=false,email='',focus=false){
+ const title=create?'Create account':'Sign in';
+ $('view').innerHTML='<section class="card auth-screen"><div><h1>'+title+'</h1><p class="muted">Sign in to access your Reading Diary on this device.</p></div>'+
+   bookmark(false)+'<form class="form"><label>Email<input name="email" type="email" autocomplete="username" required></label>'+
+   '<label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>'+
+   '<p class="error" role="alert" hidden></p><p class="muted" role="status" hidden></p>'+
+   '<div class="account-form-actions"><button class="btn" type="submit">'+title+'</button>'+
+   '<button class="plain" type="button" data-auth-switch>'+(create?'Already have an account? Sign in':'Create an account')+'</button></div></form></section>';
+ const form=$('view').querySelector('form');
+ const switchMode=form.querySelector('[data-auth-switch]');
+ const submit=form.querySelector('[type=submit]');
+ form.elements.email.value=email;
+ switchMode.addEventListener('click',()=>showSignIn(!create,form.elements.email.value,true));
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(submit.disabled)return;
+   const errorMessage=form.querySelector('.error');
+   const status=form.querySelector('[role=status]');
+   errorMessage.hidden=true;
+   status.hidden=true;
+   submit.disabled=true;
+   switchMode.disabled=true;
+   submit.textContent=create?'Creating account…':'Signing in…';
+   try{
+     const {data,error}=await (create?accountSync.signUp:accountSync.signIn)(form.elements.email.value.trim(),form.elements.password.value);
+     if(error)throw error;
+     if(create&&!data.session&&form.isConnected){
+       showSignIn(false,form.elements.email.value,true);
+       const confirmation=$('view').querySelector('[role=status]');
+       confirmation.textContent='Check your email to confirm your account, then sign in.';
+       confirmation.hidden=false;
      }
-   });
-   if(!modal.open)modal.showModal();
-   form.elements.email.focus();
- }
-
- modal.addEventListener('close',()=>{
-   const target=opener?.isConnected?opener:
-     (openerAction?document.querySelector('[data-action="'+openerAction+'"]'):null);
-   (target??$('accountAccess')).focus({preventScroll:true});
- },{once:true});
- showForm(create);
+   }catch(error){
+     errorMessage.textContent=error.code==='invalid_credentials'?'The email or password is incorrect.':
+       error.code==='email_not_confirmed'?'Confirm your email before signing in.':error.message;
+     errorMessage.hidden=false;
+   }finally{
+     submit.disabled=false;
+     switchMode.disabled=false;
+     submit.textContent=title;
+   }
+ });
+ if(focus)form.elements.email.focus();
 }
 async function refreshJournal(id){
  const record=await db.journal.get(id);
@@ -637,58 +638,68 @@ async function refreshJournal(id){
  state=record?.data??structuredClone(initialState);
  if(!$('modal').open)render();
 }
-async function start(){
- $('quickLog').hidden=true;
- try{
-   state=(await db.journal.get('local'))?.data??structuredClone(initialState);
- }catch(error){
-   console.error(error);
-   $('view').innerHTML=heading('Reading Diary','Local storage could not be opened. Check your browser’s storage settings and reload.');
+let accountTransition=0;
+async function openJournal(id,email){
+ const transition=++accountTransition;
+ lockJournal();
+ if(!id){
+   showSignIn(false,'',transition>1);
    return;
  }
- $('quickLog').hidden=false;
+ $('view').innerHTML=heading('Reading Diary','Opening your diary…');
+ try{
+   const record=await db.journal.get(id);
+   if(transition!==accountTransition)return;
+   state=record?.data??structuredClone(initialState);
+   journalId=id;
+   accountEmail=email??'';
+   calendarDate=state.entries[0]?.date??localDay();
+   filter='';
+   document.body.classList.remove('account-locked');
+   $('quickLog').hidden=false;
+   route(transition>1);
+ }catch(error){
+   console.error(error);
+   if(transition===accountTransition)
+     $('view').innerHTML=heading('Reading Diary','Your device storage is unavailable. Check your browser’s storage settings and reload.');
+ }
+}
+async function start(){
  $('mark').innerHTML=icon('book');
- calendarDate=state.entries[0]?.date??localDay();
+ $('accountAccess').textContent='Account';
+ $('accountAccess').hidden=false;
  window.addEventListener('hashchange',()=>route(true));
  window.addEventListener('focus',()=>{
-   void refreshJournal(journalId).catch(console.error);
+   if(journalId)void refreshJournal(journalId).catch(console.error);
    void accountSync?.sync();
  });
- if(window.readingDiarySync?.url&&window.readingDiarySync?.publishableKey){
-   try{
-     await new Promise((resolve,reject)=>{
-       const script=document.createElement('script');
-       script.src='vendor/supabase.js';
-       script.onload=resolve;
-       script.onerror=reject;
-       document.head.append(script);
-     });
-     const {createAccountSync}=await import('./account-sync.mjs');
-     accountSync=createAccountSync({
-       db,initialState,
-       onAccount:async (id,email)=>{
-         journalId=id;
-         accountEmail=email??'';
-         if($('modal').open)$('modal').close();
-         calendarDate=localDay();
-         filter='';
-         state=structuredClone(initialState);
-         render();
-         await refreshJournal(id);
-       },
-       onStatus:(message,conflict)=>{
-         syncStatus=message;
-         syncConflict=conflict;
-         renderAccount();
-       },
-       onRefresh:refreshJournal
-     });
-   }catch(error){
-     console.error(error);
-     notice('Device sync could not start. Local storage is available.');
-   }
+ if(!window.readingDiarySync?.url||!window.readingDiarySync?.publishableKey){
+   $('view').innerHTML=heading('Reading Diary','Sign-in is unavailable on this deployment.');
+   return;
  }
- route();
+ $('view').innerHTML=heading('Reading Diary','Checking your sign-in…');
+ try{
+   await new Promise((resolve,reject)=>{
+     const script=document.createElement('script');
+     script.src='vendor/supabase.js';
+     script.onload=resolve;
+     script.onerror=reject;
+     document.head.append(script);
+   });
+   const {createAccountSync}=await import('./account-sync.mjs');
+   accountSync=createAccountSync({
+     db,initialState,onAccount:openJournal,
+     onStatus:(message,conflict)=>{
+       syncStatus=message;
+       syncConflict=conflict;
+       renderAccount();
+     },
+     onRefresh:refreshJournal
+   });
+ }catch(error){
+   console.error(error);
+   $('view').innerHTML=heading('Reading Diary','Sign-in could not start. Reload to try again.');
+ }
 }
 start();
 </script></body></html>
