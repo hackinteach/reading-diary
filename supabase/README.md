@@ -10,6 +10,14 @@ Reading Diary requires a Supabase account. Production uses the [Supabase integra
 
 The build recognizes `NEXT_PUBLIC_SUPABASE_URL` or `SUPABASE_URL` and the corresponding `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_ANON_KEY` variants with or without the `NEXT_PUBLIC_` prefix. With no public configuration, the app reports that sign-in is unavailable and keeps the journal locked. To test sign-in on a Vercel Preview deployment, connect a Supabase project for Preview and allow that deployment URL in its Auth redirect settings. For local development with a Supabase project, set the public values in a local copy of `sync-config.js` and serve the checkout over localhost.
 
+## Enable Google sign-in
+
+1. In Google Cloud, create a **Web application** OAuth client and configure its consent screen and audience. Under **Authorized redirect URIs**, add the callback URL shown in Supabase’s Google provider settings, such as `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. In Supabase **Authentication → Sign In / Providers → Google**, enable Google and enter the client ID and client secret. Keep the client secret in Supabase.
+3. In Supabase **Authentication → URL Configuration**, allow the Reading Diary URL for each environment you want to use. The app returns the user to the page’s origin and path after Google sign-in.
+
+**Continue with Google** appears automatically when the connected project enables the provider. For a Google OAuth app in testing mode, the person signing in must be in its test-user list. See the [Supabase Google setup guide](https://supabase.com/docs/guides/auth/social-login/auth-google).
+
 ## Run migrations manually
 
 Run `npm ci` and then `npm run db:migrate` with `MIGRATION_DATABASE_URL` or `POSTGRES_URL_NON_POOLING` available privately in the process environment. Keep database credentials out of public variables and the repository. For a database endpoint with a private CA, set `MIGRATION_DATABASE_CA` to the trusted PEM certificate. The runner verifies TLS for every connection.

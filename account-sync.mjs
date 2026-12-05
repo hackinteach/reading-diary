@@ -103,6 +103,18 @@ export function createAccountSync({db, initialState, onAccount, onStatus, onRefr
   return {
     sync,
     signIn: (email, password) => client.auth.signInWithPassword({email, password}),
+    signInWithGoogle: () => client.auth.signInWithOAuth({
+      provider: 'google',
+      options: {redirectTo: new URL(location.pathname, location.origin).href}
+    }),
+    async googleEnabled() {
+      const response = await fetch(new URL('/auth/v1/settings', url), {
+        headers: {apikey: publishableKey}
+      });
+      if (!response.ok) return false;
+      const settings = await response.json();
+      return settings.external?.google === true;
+    },
     signUp: (email, password) => client.auth.signUp({email, password, options: {emailRedirectTo: location.href.split('#')[0]}}),
     signOut: () => client.auth.signOut({scope:'local'}),
     async importLocal() {

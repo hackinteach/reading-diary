@@ -85,7 +85,9 @@ body.account-locked .top,body.account-locked .side-foot,body.account-locked #qui
 body.account-locked main{margin-block:auto}
 .auth-screen{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:20px;align-items:start;max-width:520px}
 .auth-screen .pip{width:100px}
-.auth-screen .form{grid-column:1/-1;margin-top:0}
+.auth-screen .form,.auth-google{grid-column:1/-1;margin-top:0}
+.auth-google .btn{width:100%}
+.auth-google p{margin:8px 0 0}
 .auth-screen h1{font-size:clamp(2rem,5vw,3.5rem)}
 @media(max-width:480px){.auth-screen{grid-template-columns:minmax(0,1fr) 62px;gap:10px}.auth-screen .pip{width:62px}}
 </style></head><body class="account-locked">
@@ -588,14 +590,32 @@ function lockJournal(){
  if($('modal').open)$('modal').close();
  $('dialogContent').replaceChildren();
 }
+let googleEnabled=false;
 function showSignIn(create=false,email='',focus=false){
  const title=create?'Create account':'Sign in';
  $('view').innerHTML='<section class="card auth-screen"><div><h1>'+title+'</h1><p class="muted">Sign in to access your Reading Diary on this device.</p></div>'+
-   bookmark(false)+'<form class="form"><label>Email<input name="email" type="email" autocomplete="username" required></label>'+
+   bookmark(false)+'<div class="auth-google"'+(googleEnabled?'':' hidden')+'><button class="btn ghost" type="button">Continue with Google</button><p class="error" role="alert" hidden></p></div>'+
+   '<form class="form"><label>Email<input name="email" type="email" autocomplete="username" required></label>'+
    '<label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>'+
    '<p class="error" role="alert" hidden></p><p class="muted" role="status" hidden></p>'+
    '<div class="account-form-actions"><button class="btn" type="submit">'+title+'</button>'+
    '<button class="plain" type="button" data-auth-switch>'+(create?'Already have an account? Sign in':'Create an account')+'</button></div></form></section>';
+ const google=$('view').querySelector('.auth-google');
+ const googleButton=google.querySelector('button');
+ googleButton.addEventListener('click',async ()=>{
+   const message=google.querySelector('[role=alert]');
+   message.hidden=true;
+   googleButton.disabled=true;
+   try{
+     const {error}=await accountSync.signInWithGoogle();
+     if(error)throw error;
+   }catch(error){
+     console.error(error);
+     message.textContent='Google sign-in could not start. Try again or sign in with email.';
+     message.hidden=false;
+     googleButton.disabled=false;
+   }
+ });
  const form=$('view').querySelector('form');
  const switchMode=form.querySelector('[data-auth-switch]');
  const submit=form.querySelector('[type=submit]');
@@ -696,6 +716,11 @@ async function start(){
      },
      onRefresh:refreshJournal
    });
+   void accountSync.googleEnabled().then(enabled=>{
+     googleEnabled=enabled;
+     const google=$('view').querySelector('.auth-google');
+     if(google)google.hidden=!enabled;
+   }).catch(console.error);
  }catch(error){
    console.error(error);
    $('view').innerHTML=heading('Reading Diary','Sign-in could not start. Reload to try again.');
