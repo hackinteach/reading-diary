@@ -74,8 +74,15 @@ body input,body select,body textarea{font-family:var(--sans);font-weight:400}
 .reading-stamp{display:inline-flex;align-items:center;gap:7px;border:1px solid #443172;border-radius:5px;color:#443172;padding:3px 8px;font-size:.85rem;margin-bottom:10px}
 .reading-stamp.goal-met{background:#eeff66}
 .goal-strip .meter i{transform-origin:left center}
+ .top-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
+ #accountAccess{padding:6px 10px;white-space:nowrap}
+ #accountAccess[hidden]{display:none}
+ #account{margin:0 0 20px}
+ .account-email{overflow-wrap:anywhere}
+ .account-form-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ .account-form-actions .plain{text-align:left}
 </style></head><body>
-<a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><span class="balance" id="balance"></span></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
+<a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><div class="top-actions"><span class="balance" id="balance"></span><button type="button" class="btn ghost" id="accountAccess" data-action="account-access" hidden>Sign in</button></div></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="dialogContent"></div></dialog>
 <script src="vendor/dexie.min.js"></script>
 <script src="sync-config.js"></script>
@@ -279,7 +286,10 @@ function render(focus=false){
  $('balance').innerHTML=icon('coin')+num(balance())+' coins';
  $('nav').innerHTML=Object.entries(tabs).map(([id,label])=>'<button data-action="open-'+id+'" '+((screen===id||screen==='calendar'&&id==='diary')?'aria-current="page"':'')+'>'+icon(id)+label+'</button>').join('');
  $('view').innerHTML=({today,shop,book:shelf,diary,calendar,profile}[screen])();
- if(screen==='profile'&&accountSync)renderAccount();
+ const access=$('accountAccess');
+ access.hidden=!accountSync;
+ access.textContent=accountEmail?'Account':'Sign in';
+ if(screen==='profile')renderAccount();
  const slot=$('view').querySelector('.jacket-action');
  if(slot&&!slot.childElementCount){
    slot.append(quick);
@@ -444,7 +454,15 @@ document.addEventListener('click',async e=>{
    journal.goal=Number(f.get('goal'));
    return {message:'Daily goal saved'};
  });break;
- case 'account-signin':case 'account-signup':openAccountDialog(action==='account-signup');break;
+ case 'account-access':
+   if(accountEmail){
+     if(screen!=='profile')location.hash='profile';
+     else $('account').focus();
+   }else if(accountSync)openAccountDialog(false);
+   break;
+ case 'account-signin':case 'account-signup':
+   openAccountDialog(action==='account-signup');
+   break;
  case 'account-sync':void accountSync.sync();break;
  case 'account-signout':case 'account-import':case 'account-backup':case 'account-use-server':
    control.disabled=true;
@@ -546,42 +564,72 @@ function route(focus=false){
  }
 }
 function renderAccount(){
- if(screen!=='profile'||!accountSync)return;
+ if(screen!=='profile')return;
  let section=$('account');
  if(!section){
    section=document.createElement('section');
    section.id='account';
-   section.className='card section';
-   $('view').append(section);
+   section.className='card';
+   section.tabIndex=-1;
+   $('view').querySelector('.intro').after(section);
  }
  section.innerHTML='<h2>Device sync</h2>'+(accountEmail
-   ?'<p>'+esc(accountEmail)+'</p><p role="status">'+esc(syncStatus)+'</p><div class="actions">'+btn('Sync now','account-sync')+btn('Import local diary','account-import')+btn('Download backup','account-backup')+(syncConflict?btn('Use synced copy','account-use-server'):'')+btn('Sign out','account-signout')+'</div>'
-   :'<div class="actions">'+btn('Sign in','account-signin')+btn('Create account','account-signup')+'</div>');
+   ?'<p class="account-email">'+esc(accountEmail)+'</p><p role="status">'+esc(syncStatus)+'</p><div class="actions">'+btn('Sync now','account-sync')+btn('Import local diary','account-import')+btn('Download backup','account-backup')+(syncConflict?btn('Use synced copy','account-use-server'):'')+btn('Sign out','account-signout')+'</div>'
+   :accountSync
+     ?'<p>Sign in to sync your diary across devices.</p><div class="actions">'+btn('Sign in','account-signin','')+btn('Create account','account-signup')+'</div>'
+     :'<p class="muted">Sign-in is unavailable on this deployment. Your diary is saved on this device.</p>');
 }
 function openAccountDialog(create){
- const title=create?'Create account':'Sign in';
- const fields='<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>';
- $('dialogContent').innerHTML='<div class="row"><h2 id="dialogTitle">'+title+'</h2><button class="plain" type="button" data-action="close">Close</button></div><form class="form">'+fields+'<p class="error" role="alert" hidden></p><button class="btn" type="submit">'+title+'</button></form>';
- const modal=$('modal'), form=modal.querySelector('form');
- form.addEventListener('submit',async event=>{
-   event.preventDefault();
+ const modal=$('modal');
+ const opener=document.activeElement;
+ const openerAction=opener?.dataset.action;
+
+ function showForm(create, email=''){
+   const title=create?'Create account':'Sign in';
+   $('dialogContent').innerHTML='<div class="row"><h2 id="dialogTitle">'+title+'</h2><button class="plain" type="button" data-action="close">Close</button></div>'+
+     '<p class="muted">Sync your reading and reflections across devices.</p>'+
+     '<form class="form"><label>Email<input name="email" type="email" autocomplete="username" required></label>'+
+     '<label>Password<input name="password" type="password" autocomplete="'+(create?'new-password':'current-password')+'" required></label>'+
+     '<p class="error" role="alert" hidden></p><div class="account-form-actions"><button class="btn" type="submit">'+title+'</button>'+
+     '<button class="plain" type="button" data-auth-switch>'+(create?'Already have an account? Sign in':'Create an account')+'</button></div></form>';
+   const form=modal.querySelector('form');
+   const switchMode=form.querySelector('[data-auth-switch]');
    const submit=form.querySelector('[type=submit]');
-   if(submit.disabled)return;
-   submit.disabled=true;
-   try{
-     const values=new FormData(form);
-     const {data,error}=await (create?accountSync.signUp:accountSync.signIn)(values.get('email'),values.get('password'));
-     if(error)throw error;
-     modal.close();
-     if(create&&!data.session)notice('Check your email to confirm your account.');
-   }catch(error){
+   form.elements.email.value=email;
+   switchMode.addEventListener('click',()=>showForm(!create,form.elements.email.value));
+   form.addEventListener('submit',async event=>{
+     event.preventDefault();
+     if(submit.disabled)return;
      const message=form.querySelector('.error');
-     message.textContent=error.message;
-     message.hidden=false;
-   }finally{submit.disabled=false}
- });
- modal.showModal();
- form.elements.email.focus();
+     message.hidden=true;
+     submit.disabled=true;
+     switchMode.disabled=true;
+     submit.textContent=create?'Creating account…':'Signing in…';
+     try{
+       const {data,error}=await (create?accountSync.signUp:accountSync.signIn)(form.elements.email.value.trim(),form.elements.password.value);
+       if(error)throw error;
+       if(form.isConnected)modal.close();
+       if(create&&!data.session)notice('Check your email to confirm your account.');
+     }catch(error){
+       message.textContent=error.code==='invalid_credentials'?'The email or password is incorrect.':
+         error.code==='email_not_confirmed'?'Confirm your email before signing in.':error.message;
+       message.hidden=false;
+     }finally{
+       submit.disabled=false;
+       switchMode.disabled=false;
+       submit.textContent=title;
+     }
+   });
+   if(!modal.open)modal.showModal();
+   form.elements.email.focus();
+ }
+
+ modal.addEventListener('close',()=>{
+   const target=opener?.isConnected?opener:
+     (openerAction?document.querySelector('[data-action="'+openerAction+'"]'):null);
+   (target??$('accountAccess')).focus({preventScroll:true});
+ },{once:true});
+ showForm(create);
 }
 async function refreshJournal(id){
  const record=await db.journal.get(id);

@@ -6,9 +6,9 @@ The app works locally with an empty `sync-config.js`. Production uses the [Supab
 2. Ensure Vercel Production has the integration's `POSTGRES_URL_NON_POOLING`. If the integration does not provide it, add a private `MIGRATION_DATABASE_URL` with the Supabase direct or session pooler connection string. Use a database role that can apply the migrations.
 3. Enable email and password authentication in Supabase. Set the Auth Site URL to the public Vercel URL and add the app's URLs to the allowed redirect list.
 4. Redeploy on Vercel. The production build applies pending migrations in `supabase/migrations` before it releases the app. The build reads the integration's Supabase URL and public publishable or anon key and writes the browser configuration. Keep service-role keys and database credentials out of client configuration.
-5. Open Profile and create or sign in to an account. Use **Import local diary** to copy a guest diary into that account once. Sign in to the same account on your other device to download the diary.
+5. Select **Sign in** in the app header or open **Profile → Device sync**. Create an account and confirm the email if prompted, then sign in. Use **Import local diary** to copy a guest diary into that account once. Sign in to the same account on your other device to download the diary.
 
-The build recognizes `NEXT_PUBLIC_SUPABASE_URL` or `SUPABASE_URL` and the corresponding `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_ANON_KEY` variants with or without the `NEXT_PUBLIC_` prefix. With no public configuration, the build keeps sync disabled. For local development with a Supabase project, set the public values in a local copy of `sync-config.js` and serve the checkout over localhost.
+The build recognizes `NEXT_PUBLIC_SUPABASE_URL` or `SUPABASE_URL` and the corresponding `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_ANON_KEY` variants with or without the `NEXT_PUBLIC_` prefix. With no public configuration, Profile explains that sign-in is unavailable and the app saves locally. To test sign-in on a Vercel Preview deployment, connect a Supabase project for Preview and allow that deployment URL in its Auth redirect settings. For local development with a Supabase project, set the public values in a local copy of `sync-config.js` and serve the checkout over localhost.
 
 ## Run migrations manually
 
