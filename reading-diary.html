@@ -65,6 +65,15 @@ body input,body select,body textarea{font-family:var(--sans);font-weight:400}
  .btn:not(:disabled):hover{translate:0 -2px}
  .book:hover .cover,.book:focus-within .cover,article:focus-within .book .cover{translate:0 -4px;rotate:-5deg}
 }
+#notice:has(.reading-receipt){width:min(360px,calc(100% - 32px));background:#fffbed;color:#241d34;border:2px solid #241d34;box-shadow:4px 5px #241d34}
+.reading-receipt{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:10px}
+.reading-receipt .pip{width:58px;filter:none}
+.reading-receipt strong{display:block;font-size:1.15rem;line-height:1.2}
+.reading-receipt p{margin:4px 0 0;font-size:.87rem;line-height:1.35}
+.reading-receipt .receipt-earnings{font-weight:600}
+.reading-stamp{display:inline-flex;align-items:center;gap:7px;border:1px solid #443172;border-radius:5px;color:#443172;padding:3px 8px;font-size:.85rem;margin-bottom:10px}
+.reading-stamp.goal-met{background:#eeff66}
+.goal-strip .meter i{transform-origin:left center}
 </style></head><body>
 <a class="skip btn" href="#main">Skip to content</a><div class="shell"><aside class="side"><div class="brand"><span class="mark" id="mark"></span><span>Reading Diary</span></div><nav class="nav" aria-label="Main navigation" id="nav"></nav><div class="side-foot">Personal reading journal</div></aside><main id="main" tabindex="-1"><div class="top"><span class="caps" id="date"></span><span class="balance" id="balance"></span></div><div id="view"></div></main></div><button class="btn alt" id="quickLog" data-action="log">Log reading + diary</button><div id="notice" role="status"></div>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="dialogContent"></div></dialog>
@@ -124,10 +133,14 @@ async function saveChange(change){
 let state;
 let filter='',screen='today',noticeTimer;
 let calendarDate=localDay();
-function notice(message){$('notice').textContent=message;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',3600)}
+function notice(message,duration=3600){
+ $('notice').replaceChildren(message);
+ clearTimeout(noticeTimer);
+ noticeTimer=setTimeout(()=>$('notice').replaceChildren(),duration);
+}
 let celebrationTimer;
-function celebrate(message){
- notice(message);
+function celebrate(message,duration){
+ notice(message,duration);
  const ticket=$('notice');
  ticket.classList.add('reward-ticket');
  document.body.classList.add('celebrating');
@@ -144,10 +157,39 @@ function celebrate(message){
  clearTimeout(celebrationTimer);
  celebrationTimer=setTimeout(()=>{document.body.classList.remove('celebrating');ticket.classList.remove('reward-ticket');ticket.querySelectorAll('.spark').forEach(el=>el.remove())},1000);
 }
+function celebrateReading(entry){
+ const today=entry.date===localDay();
+ const receipt=document.createElement('div');
+ receipt.className='reading-receipt';
+ receipt.innerHTML=bookmark(true)+'<div><strong>'+readingResult(entry)+'</strong><p>'+
+   (today?'Today':formatDate(entry.date))+' · '+entry.minutes+' of '+entry.goalAtClaim+' min</p>'+
+   '<p class="receipt-earnings">+'+xpFor(entry)+' XP · '+(entry.coinsEarned?'+'+entry.coinsEarned:'0')+' coins</p></div>';
+ celebrate(receipt,5500);
+ if(!motionPreference.matches||screen!=='today')return;
+
+ const view=$('view');
+ const marker=view.querySelector('[data-reading-day="'+entry.date+'"]');
+ marker?.animate(
+   [{scale:.55,background:'#eeff66',color:'#241d34'},{scale:1.25,offset:.64},{scale:1}],
+   {delay:320,duration:400,easing:'ease-out',fill:'backwards'}
+ );
+ if(!today)return;
+
+ view.querySelector('.goal-strip .meter i')?.animate(
+   [{scale:'0 1'},{scale:'1 1'}],
+   {delay:110,duration:560,easing:'ease-out',fill:'backwards'}
+ );
+ view.querySelector('.reading-stamp')?.animate(
+   [{scale:1.8,rotate:'-12deg',opacity:0},{scale:.91,rotate:'3deg',opacity:1,offset:.65},{scale:1,rotate:'0deg',opacity:1}],
+   {delay:195,duration:380,easing:'ease-out',fill:'backwards'}
+ );
+ animateEntrance('.daily-earnings > div','0 8px',290);
+}
 const btn=(label,action,extra='ghost',attrs='')=>'<button class="btn '+extra+'" data-action="'+action+'" '+attrs+'>'+label+'</button>';
 const num=value=>value.toLocaleString('en');
 const hasToday=()=>state.entries.some(e=>e.date===localDay());
 const xpFor=entry=>entry.minutes+5;
+const readingResult=entry=>entry.coinsEarned?'Day claimed':'Reflection saved';
 const balance=(journal=state)=>journal.transactions.reduce((total,transaction)=>total+transaction.amount,0);
 function currentStreak(journal=state){
  const days=new Set(journal.entries.map(entry=>entry.date));
@@ -168,7 +210,7 @@ function streakWeek(){
    const day=shiftDay(today,index-weekday);
    const logged=days.has(day);
    const status=logged?'Reflection saved':day===today?'Today':day>today?'Upcoming':'No reflection';
-   return '<div class="day"><span>'+label+'</span><b class="'+(logged?'done':day===today?'now':'')+'" aria-label="'+status+'"'+(day===today?' aria-current="date"':'')+'>'+(logged?'✓':day===today?'·':'–')+'</b></div>';
+   return '<div class="day"><span>'+label+'</span><b data-reading-day="'+day+'" class="'+(logged?'done':day===today?'now':'')+'" aria-label="'+status+'"'+(day===today?' aria-current="date"':'')+'>'+(logged?'✓':day===today?'·':'–')+'</b></div>';
  }).join('');
 }
 const meter=(value,max,label)=>'<div class="meter" role="progressbar" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="'+max+'" aria-valuenow="'+Math.min(max,value)+'"><i style="width:'+Math.min(100,value/max*100)+'%"></i></div>';
@@ -182,7 +224,7 @@ function bookmark(happy){
 function readingMission(entry){
  const earned=entry?.coinsEarned??0;
  if(!entry) return '<div class="mission"><ol aria-label="Daily reading challenge"><li><b aria-hidden="true">1</b><span>Meet your reading goal</span></li><li><b aria-hidden="true">2</b><span>Write a reflection</span></li><li><b aria-hidden="true">3</b><span>Earn '+dailyCoins+' coins</span></li></ol></div>';
- return '<div class="mission"><div class="daily-earnings"><div><strong>'+entry.minutes+' min</strong><span>Read today</span></div><div><strong>+'+xpFor(entry)+' XP</strong><span>Earned today</span></div><div><strong>'+earned+' coins</strong><span>Earned today</span></div></div><p class="mission-note">Reflection saved. '+(earned?'Daily goal met.':'Daily goal missed.')+'</p></div>';
+ return '<div class="mission"><strong class="reading-stamp'+(earned?' goal-met':'')+'"><span aria-hidden="true">✓</span> '+readingResult(entry)+'</strong><div class="daily-earnings"><div><strong>'+entry.minutes+' min</strong><span>Read today</span></div><div><strong>+'+xpFor(entry)+' XP</strong><span>Earned today</span></div><div><strong>'+earned+' coins</strong><span>Earned today</span></div></div><p class="mission-note">'+(earned?'Daily goal met.':'Daily goal: '+entry.goalAtClaim+' minutes.')+'</p></div>';
 }
 function streakEmblem(){
  return '<svg class="streak-emblem" viewBox="0 0 42 48" aria-hidden="true"><path d="M20 44C10 44 4 38 4 29c0-7 4-12 9-17-1 6 0 8 3 10C15 13 22 9 22 3c8 6 13 13 11 22l4-5c5 13-1 24-17 24Z" fill="#e57841" stroke="#42263b" stroke-width="2.5" stroke-linejoin="round"/><path d="M21 39c-5 0-8-3-8-7 0-3 2-6 4-8 0 4 1 5 3 6 0-5 4-8 4-12 3 4 5 8 5 12 0 5-3 9-8 9Z" fill="#ffe5a2"/></svg>';
@@ -267,6 +309,7 @@ function dialog(title,fields,submit,handler){
    submitButton.disabled=false;
    if(result?.error){const error=form.querySelector('.error');error.textContent=result.error;error.hidden=false;return}
    $('modal').close();render();
+   if(result?.readingEntry)celebrateReading(result.readingEntry);
    if(result?.celebration)celebrate(result.celebration);
    if(result?.message)notice(result.message);
    if(result?.feedback){
@@ -307,7 +350,7 @@ function logDialog(){
    book.page=Math.max(book.page,page);
    if(book.page===book.total)book.status='finished';
    if(coinsEarned)ledger(journal,'Daily claim',coinsEarned,date);
-   return {celebration:(coinsEarned?'Day claimed':'Reflection saved')+' · +'+xpFor(entry)+' XP'+(coinsEarned?' · +'+coinsEarned+' coins':'')};
+   return {readingEntry:entry};
  });
 }
 function editBook(id){
